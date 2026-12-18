@@ -76,14 +76,26 @@
         >
           <svg viewBox="0 0 24 24"><path d="M4 8V5h16v3M12 5v14m-4 0h8" /></svg>
         </button>
-        <button id="zoom" aria-label="按原始大小显示"><span>1:1</span></button>
+        <button
+          id="zoom"
+          aria-label="缩放与刷新"
+          aria-controls="tools"
+          aria-expanded="false"
+          popovertarget="tools"
+        >
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="6.8" />
+            <path d="m15 15 6 6M7 10h6M10 7v6" />
+          </svg>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
         <button id="keyboard" aria-label="本地输入，支持拼音">
           <svg viewBox="0 0 24 24">
             <rect x="2" y="5" width="20" height="14" rx="3" />
             <path
               d="M6 9h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M6 12h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M9 15h6"
-            />
-          </svg>
+            /></svg
+          ><span>中文输入</span>
         </button>
         <button id="full" aria-label="进入全屏">
           <svg viewBox="0 0 24 24">
@@ -108,6 +120,45 @@
         </button>
       </nav>
     </header>
+    <div id="tools" popover="auto" role="group" aria-label="缩放与刷新">
+      <div class="tool-caption">远端应用缩放</div>
+      <div id="remoteZoom">
+        <button id="smaller" aria-label="缩小远端应用" title="缩小 ⌘−">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="normal" aria-label="还原远端缩放" title="还原 ⌘0">
+          100%
+        </button>
+        <button id="larger" aria-label="放大远端应用" title="放大 ⌘+">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+      </div>
+      <small id="toolNote" role="status"></small>
+      <div class="tool-caption">本地显示 <span id="resolution"></span></div>
+      <div id="sizing">
+        <button id="fit" aria-pressed="true">适配窗口</button>
+        <button id="original" aria-pressed="false">原始大小</button>
+      </div>
+      <div id="quality" hidden>
+        <div class="tool-caption">画面质量</div>
+        <div class="choices">
+          <button data-quality="fast" title="WebP，降低分辨率">流畅</button>
+          <button data-quality="balanced" title="WebP，保留高分辨率">
+            均衡
+          </button>
+          <button data-quality="lossless" title="PNG，适合阅读小字">
+            无损
+          </button>
+        </div>
+      </div>
+      <button id="resync">
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M20 10a8.2 8.2 0 0 0-14-4L3.5 9M3.5 4v5h5M4 14a8.2 8.2 0 0 0 14 4l2.5-3M20.5 20v-5h-5"
+          /></svg
+        >刷新画面
+      </button>
+    </div>
     <main>
       <dialog id="routes" aria-labelledby="pickerTitle">
         <aside>
@@ -244,7 +295,7 @@
         id="draft"
         rows="2"
         maxlength="32768"
-        placeholder="可用拼音输入。点击插入文本后，内容会写入远端输入框，不会自动发送。"
+        placeholder="先点击远端输入框，再在这里用拼音输入。插入文本不会自动发送。"
         aria-label="待插入文本"
       ></textarea>
       <button type="submit">插入文本</button>

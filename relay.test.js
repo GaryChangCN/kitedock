@@ -117,8 +117,8 @@ async function fixture(t, overrides = {}, provider) {
     assert.match(set, /Secure; HttpOnly; SameSite=Lax/);
     return set.split(";")[0];
   }
-  const dial = (path, headers = {}) => {
-    const ws = new WebSocket("ws://" + host + path, {
+  const dial = (path, headers = {}, protocols = []) => {
+    const ws = new WebSocket("ws://" + host + path, protocols, {
       headers: { host: "mirror.example.org", ...headers },
     });
     pool.push(ws);
@@ -352,8 +352,37 @@ test(
     );
     assert.equal(packets[2].subarray(headerSize).toString(), "changed");
     const ended = once(dom, "close");
-    stop();
+    const v2 = dial(
+      "/mirror/pc/dsh/frames",
+      { Cookie: cookie, Origin: origin },
+      "kitedock.v2",
+    );
+    const info = [];
+    await new Promise((resolve) =>
+      v2.on("message", (b, binary) =>
+        binary ? resolve() : info.push(JSON.parse(b)),
+      ),
+    );
     await ended;
+    assert.equal(info[0].quality, "balanced");
+    assert.equal(info[1].seq, 1);
+    v2.send(JSON.stringify({ type: "ack", seq: 1 }));
+    v2.send(JSON.stringify({ type: "zoom", percent: 0 }));
+    v2.send(JSON.stringify({ type: "zoom", percent: 125 }));
+    assert.deepEqual(JSON.parse((await once(v2, "message"))[0]), {
+      type: "zoom",
+      percent: 125,
+      failed: false,
+    });
+    assert.equal(
+      methods.filter((m) => m === "Emulation.setDeviceMetricsOverride").length,
+      1,
+    );
+    v2.send(JSON.stringify({ type: "quality", quality: "fast" }));
+    assert.equal(JSON.parse((await once(v2, "message"))[0]).quality, "fast");
+    const done = once(v2, "close");
+    stop();
+    await done;
   },
 );
 test("multi-user configuration fails closed for missing or ambiguous grants", () => {

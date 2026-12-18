@@ -1,9 +1,13 @@
+import { frameQueue } from "./frames.js";
 import { WebSocket } from "ws";
 import { input } from "./bridge.js";
 import { domStream } from "./dom-stream.js";
 
 const sessions = new Map();
-export async function connect(client, { key, channel, open }) {
+export async function connect(
+  client,
+  { key, channel, open, modern = client.protocol === "kitedock.v2" },
+) {
   const dom = channel === "dom";
   let capture,
     paused = false;
@@ -24,53 +28,91 @@ export async function connect(client, { key, channel, open }) {
   let id = 0,
     width = 0,
     height = 0,
-    premultiplied,
-    frameID,
     streamID,
     lastFrame = 0,
     lastInput = 0,
     snapshot,
     metrics,
-    hidden = false,
-    pending;
+    hidden = false;
   const call = (method, params = {}) => {
     if (cdp.readyState !== WebSocket.OPEN) return;
     cdp.send(JSON.stringify({ id: ++id, method, params }));
     return id;
   };
-  const show = (data, w, h, isStream = false) => {
-    if (!data || !w || !h || client.readyState !== WebSocket.OPEN) return;
-    if (width !== w || height !== h || premultiplied !== isStream) {
-      premultiplied = isStream;
-      width = w;
-      height = h;
-      client.send(JSON.stringify({ width, height, premultiplied }));
-    }
-    client.send(Buffer.from(data, "base64"));
-    lastFrame = Date.now();
-  };
-  function frame({ data, metadata, sessionId }) {
-    if (frameID != null) {
-      // Chromium allows multiple outstanding frames. Keep the latest, including
-      // the final frame of an animation when the renderer goes idle.
-      if (pending)
-        call("Page.screencastFrameAck", { sessionId: pending.sessionId });
-      pending = { data, metadata, sessionId };
+  // Restrict zoom to this CDP target and the lifetime of this connection.
+  // Chromium divides input coordinates by the emulation scale, so input
+  // must still be expressed in the original window's coordinate space.
+  let zoom = 100,
+    original,
+    changing;
+  function setZoom(percent) {
+    if (
+      !modern ||
+      changing ||
+      !width ||
+      !height ||
+      ![67, 75, 80, 90, 100, 110, 125, 150, 175, 200].includes(percent)
+    )
       return;
+    const base = original ?? { width, height };
+    const scale = percent / 100;
+    const id =
+      percent === 100
+        ? call("Emulation.clearDeviceMetricsOverride")
+        : call("Emulation.setDeviceMetricsOverride", {
+            mobile: false,
+            deviceScaleFactor: 0,
+            scale,
+            width: Math.round(base.width / scale),
+            height: Math.round(base.height / scale),
+          });
+    if (id) changing = { id, percent, base };
+  }
+  cdp.on("message", (raw) => {
+    if (!changing) return;
+    const { id, error } = JSON.parse(raw);
+    if (id !== changing.id) return;
+    if (!error) {
+      zoom = changing.percent;
+      original = zoom === 100 ? null : changing.base;
+      lastInput = Date.now();
+      capture?.interact();
     }
-    frameID = sessionId;
-    show(data, metadata.deviceWidth, metadata.deviceHeight, true);
+    changing = null;
+    if (client.readyState === 1)
+      client.send(
+        JSON.stringify({ type: "zoom", percent: zoom, failed: !!error }),
+      );
+  });
+  // WebP keeps transparent Electron surfaces intact. Leave a lossless
+  // option for text-heavy layouts and fall back on older Chromium builds.
+  let quality = modern ? "balanced" : "lossless";
+  function startVideo() {
+    const fast = quality === "fast";
+    streamID = call("Page.startScreencast", {
+      ...(quality === "lossless"
+        ? { format: "png" }
+        : { format: "webp", quality: fast ? 72 : 84 }),
+      maxWidth: fast ? 1440 : 2560,
+      maxHeight: fast ? 1000 : 1800,
+    });
+  }
+  const onSize = (w, h) => {
+    width = w;
+    height = h;
+  };
+  const video = dom ? null : frameQueue(client, modern, onSize);
+  function frame({ data, metadata, sessionId }) {
+    lastFrame = Date.now();
+    video.push(data, metadata.deviceWidth, metadata.deviceHeight, true, () =>
+      call("Page.screencastFrameAck", { sessionId }),
+    );
   }
   // Some Electron windows stop producing frames while occluded.
   const fallback = dom
     ? null
     : setInterval(() => {
-        if (
-          snapshot ||
-          metrics ||
-          frameID != null ||
-          Date.now() - lastFrame < 350
-        )
+        if (snapshot || metrics || video.busy || Date.now() - lastFrame < 350)
           return;
         if (
           !lastFrame ||
@@ -83,6 +125,8 @@ export async function connect(client, { key, channel, open }) {
     clearInterval(fallback);
     if (sessions.get(key) === client) sessions.delete(key);
     capture?.stop();
+    video?.close();
+    if (original || changing) call("Emulation.clearDeviceMetricsOverride");
     cdp.close();
   });
   cdp.on("error", () => cdp.terminate());
@@ -92,17 +136,10 @@ export async function connect(client, { key, channel, open }) {
     // Harness rendering behind the browser without raising the native window.
     call("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (dom) {
-      capture = domStream(cdp, client, (w, h) => {
-        width = w;
-        height = h;
-      });
+      capture = domStream(cdp, client, onSize, modern);
       return;
     }
-    streamID = call("Page.startScreencast", {
-      format: "png",
-      maxWidth: 2560,
-      maxHeight: 1800,
-    });
+    startVideo();
   });
   if (!dom)
     cdp.on("message", (raw) => {
@@ -123,11 +160,22 @@ export async function connect(client, { key, channel, open }) {
           };
         }
       } else if (reply && reply === snapshot?.id) {
-        if (!error && lastFrame < snapshot.start)
-          show(result.data, snapshot.w, snapshot.h);
+        if (!error && lastFrame < snapshot.start) {
+          lastFrame = Date.now();
+          video.push(result.data, snapshot.w, snapshot.h, false);
+        }
         snapshot = null;
-      } else if (error && reply === streamID)
-        client.close(4011, "Screencast unavailable");
+      } else if (reply === streamID && streamID) {
+        if (error) {
+          if (quality === "lossless")
+            client.close(4011, "Screencast unavailable");
+          else {
+            quality = "lossless";
+            startVideo();
+          }
+        } else if (modern && client.readyState === 1)
+          client.send(JSON.stringify({ type: "quality", quality }));
+      }
     });
   client.on("message", (raw, binary) => {
     if (binary || sessions.get(key) !== client) return;
@@ -164,20 +212,33 @@ export async function connect(client, { key, channel, open }) {
         client.send(JSON.stringify({ type: "pong", id: m.id }));
       return;
     }
-    if (m?.type === "ack" && frameID != null) {
-      call("Page.screencastFrameAck", { sessionId: frameID });
-      frameID = null;
-      if (pending) {
-        const next = pending;
-        pending = null;
-        frame(next);
+    if (
+      modern &&
+      video &&
+      m?.type === "quality" &&
+      ["fast", "balanced", "lossless"].includes(m.quality)
+    ) {
+      if (quality !== m.quality) {
+        quality = m.quality;
+        call("Page.stopScreencast");
+        startVideo();
       }
       return;
     }
-    const command = input(m, width, height);
+    if (m?.type === "ack") return video?.ack(m.seq);
+    if (m?.type === "zoom") return setZoom(m.percent);
+    const command = input(
+      m,
+      original?.width ?? width,
+      original?.height ?? height,
+    );
     if (command) {
+      if (original && m.type === "mouseWheel") {
+        command[1].deltaX *= zoom / 100;
+        command[1].deltaY *= zoom / 100;
+      }
       call(...command);
-      if (m.type !== "mouseMoved") {
+      if (m.type !== "mouseMoved" || m.buttons) {
         lastInput = Date.now();
         capture?.interact();
       }

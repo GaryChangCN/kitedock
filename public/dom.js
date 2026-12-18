@@ -26,7 +26,7 @@ export function mirrorDOM(frame) {
   const surface = frame.parentElement;
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
-  const nodeKeys = new WeakMap();
+  const nodeKeys = new WeakMap([[doc.documentElement, 0]]);
   function discard(node) {
     const key = nodeKeys.get(node);
     if (key !== undefined) {
@@ -126,10 +126,18 @@ export function mirrorDOM(frame) {
     reading = false,
     latestHover,
     latestRange;
+  // Only predict visual feedback. The isolated frame cannot receive
+  // clicks or execute page code. Remote offsets always win after a gesture.
+  let pointer, hoverFrame, localHover, lastLeaf;
+  const scrolling = new Map();
+  function hit({ x, y }) {
+    return doc.elementFromPoint(x * frame.clientWidth, y * frame.clientHeight);
+  }
   function paintHover() {
     const current = new Set();
-    if (!reading && latestHover) {
-      for (const key of latestHover.path) {
+    const hover = localHover ?? latestHover;
+    if (!reading && hover) {
+      for (const key of hover.path) {
         const el = nodes.get(key);
         if (el) current.add(el);
       }
@@ -137,8 +145,69 @@ export function mirrorDOM(frame) {
     for (const el of hovered) if (!current.has(el)) el.removeAttribute(marker);
     for (const el of current) if (!hovered.has(el)) el.setAttribute(marker, "");
     hovered = current;
-    const cursor = latestHover?.cursor;
+    const cursor = hover?.cursor;
     surface.style.cursor = !reading && /^[a-z-]+$/.test(cursor) ? cursor : "";
+  }
+  function hover(point) {
+    pointer = point;
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      if (reading) return;
+      const leaf = pointer && hit(pointer);
+      if (leaf && leaf === lastLeaf) return;
+      lastLeaf = leaf;
+      const path = [];
+      for (let el = leaf; el; el = el.parentElement)
+        if (nodeKeys.has(el)) path.push(nodeKeys.get(el));
+      localHover = {
+        path,
+        cursor: leaf ? view.getComputedStyle(leaf).cursor : "",
+      };
+      paintHover();
+    });
+  }
+  function settle(el) {
+    const pending = scrolling.get(el);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    scrolling.delete(el);
+    if (el.isConnected) el.scrollTo(pending.x, pending.y);
+  }
+  function resetPointer() {
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+    pointer = lastLeaf = localHover = null;
+    for (const el of scrolling.keys()) settle(el);
+    paintHover();
+  }
+  function scroll(point, dx, dy, latency) {
+    if (
+      reading ||
+      point.modifiers ||
+      previews.size ||
+      !dy ||
+      Math.abs(dx) > Math.abs(dy)
+    )
+      return;
+    for (let el = hit(point); el; el = el.parentElement) {
+      if (el.scrollHeight <= el.clientHeight || !el.clientHeight) continue;
+      if (
+        el !== doc.scrollingElement &&
+        !/^(scroll|auto|overlay)$/.test(view.getComputedStyle(el).overflowY)
+      )
+        continue;
+      const state = scrolling.get(el) ?? { x: el.scrollLeft, y: el.scrollTop };
+      clearTimeout(state.timer);
+      state.timer = setTimeout(
+        () => settle(el),
+        Math.min(800, Math.max(130, latency + 85)),
+      );
+      scrolling.set(el, state);
+      el.scrollBy(dx, dy);
+      hover(point);
+      return;
+    }
   }
   function paintSelection() {
     // A Custom Highlight never focuses the iframe or overwrites local selection.
@@ -175,6 +244,7 @@ export function mirrorDOM(frame) {
       signal: guards.signal,
     });
   function select(enabled) {
+    if (enabled) resetPointer();
     reading = enabled;
     paintHover();
     paintSelection();
@@ -273,7 +343,18 @@ export function mirrorDOM(frame) {
       release(key);
       if (nodes.has(key)) revisions.set(key, revision);
     }
-    for (const [key, x, y] of p.offsets) nodes.get(key)?.scrollTo(x, y);
+    for (const [key, x, y] of p.offsets) {
+      const el = nodes.get(key);
+      const pending = scrolling.get(el);
+      if (pending) {
+        pending.x = x;
+        pending.y = y;
+      } else el?.scrollTo(x, y);
+    }
+    if (pointer && (p.rows.length || p.offsets.length)) {
+      lastLeaf = null;
+      hover(pointer);
+    }
     if (p.hover) latestHover = p.hover;
     latestRange = p.selection;
     if (p.hover || orphaned.size) paintHover();
@@ -282,9 +363,13 @@ export function mirrorDOM(frame) {
   }
   return {
     apply,
+    hover,
+    scroll,
+    resetPointer,
     image,
     select,
     clear() {
+      resetPointer();
       latestRange = latestHover = null;
       paintHover();
       paintSelection();

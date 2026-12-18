@@ -1,4 +1,4 @@
-// Harness's Electron build emits premultiplied RGB in screencast PNGs.
+// Harness's Electron build emits premultiplied RGB in screencast images.
 // A normal screenshot instead uses straight RGB. Decode each exactly once.
 export function renderer(canvas) {
   const gl = canvas.getContext("webgl2", {
@@ -40,7 +40,7 @@ export function renderer(canvas) {
         gl.UNSIGNED_BYTE,
         frame,
       );
-      // Replace even fully transparent pixels. Flip the top-down PNG on upload.
+      // Replace even fully transparent pixels. Flip the top-down bitmap on upload.
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
       gl.blitFramebuffer(
         0,
@@ -82,4 +82,49 @@ function softwareRenderer(canvas) {
       ctx.putImageData(pixels, 0, 0);
     },
   };
+}
+
+// Rebuild before async image decoding. Reference order follows the socket,
+// even if a later bitmap finishes decoding first.
+export function restoreFrame(data, previous, ranges) {
+  const bytes = new Uint8Array(data);
+  if (!ranges) return bytes;
+  if (
+    !previous ||
+    !Array.isArray(ranges) ||
+    ranges.length > 128 ||
+    ranges.length % 2
+  )
+    throw Error("Invalid frame reference");
+  let length = bytes.length,
+    end = 0;
+  for (let i = 0; i < ranges.length; i += 2) {
+    const at = ranges[i],
+      count = ranges[i + 1];
+    if (
+      !Number.isSafeInteger(at) ||
+      !Number.isSafeInteger(count) ||
+      count <= 0 ||
+      at < end ||
+      at + count > previous.length ||
+      at > length
+    )
+      throw Error("Invalid frame span");
+    end = at + count;
+    length += count;
+  }
+  if (length > 16 * 1024 * 1024) throw Error("Frame too large");
+  const result = new Uint8Array(length);
+  let src = 0,
+    dest = 0;
+  for (let i = 0; i < ranges.length; i += 2) {
+    const at = ranges[i],
+      count = ranges[i + 1];
+    result.set(bytes.subarray(src, src + at - dest), dest);
+    src += at - dest;
+    result.set(previous.subarray(at, at + count), at);
+    dest = at + count;
+  }
+  result.set(bytes.subarray(src), dest);
+  return result;
 }

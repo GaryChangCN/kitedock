@@ -1322,3 +1322,124 @@ button[type="submit"]:hover,
     transition: none;
   }
 }
+
+/* Session tools live outside the header to avoid clipping in narrow layouts. */
+#toolbar #zoom {
+  gap: 2px;
+}
+#toolbar #zoom svg + svg {
+  width: 12px;
+}
+#zoom[aria-expanded="true"] {
+  background: #e4ebfc;
+  color: #254ebd;
+}
+#toolbar #zoom[aria-expanded="true"]::after {
+  display: none;
+}
+#keyboard span {
+  font-size: 12px;
+}
+#tools {
+  margin: 0;
+  position: fixed;
+  inset: auto 10px auto auto;
+  padding: 14px;
+  width: min(250px, calc(100vw - 16px));
+  color: #233758;
+  background: white;
+  border: 1px solid #dce3ef;
+  border-radius: 15px;
+  box-shadow:
+    0 14px 42px #253b651c,
+    0 2px 6px #1223490c;
+}
+.tool-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 550;
+  margin: 0 3px 8px;
+}
+#resolution,
+#toolNote {
+  font-size: 11px;
+  color: #6b7b95;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+#toolNote:not(:empty) {
+  display: block;
+  margin: 7px 3px;
+  color: #955b12;
+}
+#remoteZoom,
+:is(#sizing, .choices) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#remoteZoom {
+  margin-bottom: 16px;
+}
+#remoteZoom button {
+  border-color: #dce4ef;
+  flex: 1;
+  padding: 0;
+  color: #344b70;
+}
+#remoteZoom #normal {
+  flex: 2;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  opacity: 1;
+}
+#remoteZoom button:not(:disabled):hover,
+#resync:hover {
+  color: #244eba;
+  background: #eff4ff;
+}
+:is(#sizing, .choices) {
+  padding: 3px;
+  background: #eff3f8;
+  border-radius: 10px;
+}
+:is(#sizing, .choices) button {
+  flex: 1;
+  padding: 0;
+  min-height: 29px;
+  color: #5e6f8b;
+  font-size: 12px;
+  border-radius: 7px;
+}
+:is(#sizing, .choices) button[aria-pressed="true"] {
+  background: white;
+  color: #1e4ab7;
+  box-shadow: 0 1px 4px #192e511c;
+}
+#resync {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 13px 0 -4px;
+  gap: 9px;
+  padding: 0 5px;
+  color: #35517e;
+}
+#resync svg {
+  width: 16px;
+}
+@media (max-width: 1040px) {
+  #keyboard span {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  #toolbar #zoom svg + svg {
+    display: none;
+  }
+}
+
+#quality {
+  margin-top: 16px;
+}

@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import { setTimeout as wait } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { headerSize, imageCache, maxBytes } from "./public/images.js";
 
@@ -501,9 +503,43 @@ export function observeDocument(limit) {
   };
 }
 
+export function encodePatch(packet, modern) {
+  const json = JSON.stringify(packet);
+  if (!modern || json.length < 4096) return json;
+  const size = Buffer.byteLength(json);
+  if (size > 16 * 1024 * 1024) return json;
+  const bytes = gzipSync(json, { level: 1 });
+  if (bytes.length + 5 >= size) return json;
+  return Buffer.concat([Buffer.from([0, 0, 0, 0, 1]), bytes]);
+}
+
 // Pull at most one patch at a time, with backpressure. No observer continues
 // streaming after a disconnect or switching apps.
-export function domStream(cdp, client, onSize) {
+export function domStream(cdp, client, onSize, modern = false) {
+  const suspended = new Set();
+  function unblock() {
+    for (const resume of suspended) resume();
+    suspended.clear();
+  }
+  // Reserve node ID zero for transport messages. Each producer waits for
+  // its own chunks; urgent DOM patches may pass between them.
+  async function sendImage(bytes, kind) {
+    const chunk = 48 * 1024;
+    if (!modern || bytes.length <= chunk) return client.send(bytes);
+    for (let start = 0; start < bytes.length; start += chunk) {
+      while (!stopped && (paused || client.bufferedAmount > 128 * 1024)) {
+        if (paused) await new Promise((resolve) => suspended.add(resolve));
+        else await wait(10);
+      }
+      if (stopped) return;
+      const header = Buffer.alloc(5);
+      header[4] = kind + Number(start + chunk >= bytes.length);
+      client.send(
+        Buffer.concat([header, bytes.subarray(start, start + chunk)]),
+      );
+      if (start + chunk < bytes.length) await wait(4);
+    }
+  }
   let seq = -1,
     objectId,
     frameId,
@@ -582,6 +618,7 @@ export function domStream(cdp, client, onSize) {
   function wake(serial) {
     if (!paused || stopped) return;
     paused = false;
+    unblock();
     clearTimeout(idleTimer);
     resume = serial;
     nextCapture = 0;
@@ -637,7 +674,9 @@ export function domStream(cdp, client, onSize) {
     if (!active() || !previewEnabled || !regions.length) return;
     previewTimer = setTimeout(capturePreview, ms);
   }
+  let interactiveUntil = 0;
   function interact() {
+    interactiveUntil = Date.now() + 180;
     if (
       !active() ||
       !previewEnabled ||
@@ -707,7 +746,7 @@ export function domStream(cdp, client, onSize) {
       header.writeUInt32BE(key + 0x80000000);
       header.writeUInt32BE(revision, 4);
       hash.copy(header, 8);
-      client.send(Buffer.concat([header, body]));
+      await sendImage(Buffer.concat([header, body]), 4);
     } catch {
       // An unsupported or closing preview must not break the main DOM stream.
     } finally {
@@ -748,7 +787,7 @@ export function domStream(cdp, client, onSize) {
         if (cache.get(key)) client.send(header);
         else {
           cache.put(key, body.length, true);
-          client.send(Buffer.concat([header, body]));
+          await sendImage(Buffer.concat([header, body]), 2);
         }
       }
     } catch {
@@ -801,7 +840,7 @@ export function domStream(cdp, client, onSize) {
       clearTimeout(previewTimer);
     }
     onSize(packet.width, packet.height);
-    client.send(JSON.stringify(packet));
+    client.send(encodePatch(packet, modern));
     if (packet.images) queued = true;
   }
   let consecutive = 0;
@@ -830,7 +869,10 @@ export function domStream(cdp, client, onSize) {
           result.value && Date.now() - started < 15 ? consecutive + 1 : 0;
         if (result.value) {
           const packet = result.value;
-          if (packet.root) packet.canPause = true;
+          if (packet.root) {
+            packet.canPause = true;
+            if (modern) packet.canZoom = true;
+          }
           if (serial) packet.resumed = serial;
           if (paused) pendingPatch = packet;
           else deliver(packet);
@@ -847,9 +889,11 @@ export function domStream(cdp, client, onSize) {
             ? 65
             : resume
               ? 0
-              : consecutive > 6
-                ? 55
-                : 32,
+              : Date.now() < interactiveUntil
+                ? 16
+                : consecutive > 6
+                  ? 55
+                  : 32,
         );
     } catch {
       if (!stopped) client.close(4012, "DOM interrupted");
@@ -881,6 +925,7 @@ export function domStream(cdp, client, onSize) {
   start();
   function stop() {
     stopped = true;
+    unblock();
     clearTimeout(idleTimer);
     clearTimeout(timer);
     clearTimeout(previewTimer);

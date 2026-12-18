@@ -2,7 +2,8 @@ import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
 import { mirrorDOM } from "./dom.js";
-import { renderer } from "./renderer.js";
+import { domDecoder } from "./images.js";
+import { renderer, restoreFrame } from "./renderer.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("canvas"),
   view = $("#viewport"),
@@ -27,7 +28,9 @@ let mode,
   route,
   mirror,
   reading = false;
+let roundTrip = 170;
 const meter = latency((ms, timeout) => {
+  roundTrip = ms ?? 170;
   for (const el of document.querySelectorAll(".rtt")) {
     el.textContent = ms == null ? (timeout ? "未测得" : "— ms") : ms + " ms";
     el.dataset.level =
@@ -239,6 +242,7 @@ function setFolded(folded) {
   for (const id of ["#expand", "#collapse"])
     $(id).setAttribute("aria-expanded", !folded);
   if (folded) {
+    tools.hidePopover();
     if (reading) selectText(false);
     form.hidden = true;
     $("#keyboard").setAttribute("aria-pressed", "false");
@@ -257,13 +261,83 @@ function toggleToolbar(folded) {
 }
 $("#expand").onclick = () => toggleToolbar(false);
 $("#collapse").onclick = () => toggleToolbar(true);
+const tools = $("#tools");
+const steps = [67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+let canZoom = false,
+  remoteZoom = 100,
+  zoomTimer;
 function labelZoom() {
-  const label = actual ? "适配窗口" : "按原始大小显示";
-  $("#zoom").setAttribute(
+  $("#resolution").textContent = live ? width + " × " + height : "";
+  $("#normal").textContent = remoteZoom + "%";
+  $("#normal").setAttribute(
     "aria-label",
-    live ? label + " · " + width + " × " + height : label,
+    "远端缩放 " + remoteZoom + "%，点击还原",
   );
+  const locked = !canZoom || !live || !!zoomTimer || reading || !!awaiting;
+  $("#smaller").disabled = locked || remoteZoom === steps[0];
+  $("#larger").disabled = locked || remoteZoom === steps.at(-1);
+  $("#normal").disabled = locked || remoteZoom === 100;
+  $("#toolNote").textContent =
+    !canZoom && live
+      ? "升级桌面客户端后可用"
+      : reading
+        ? "请先退出文字选择模式"
+        : "";
+  $("#fit").setAttribute("aria-pressed", !actual);
+  $("#original").setAttribute("aria-pressed", actual);
 }
+function placeTools() {
+  const rect = $("#zoom").getBoundingClientRect();
+  tools.style.top = Math.round(rect.bottom + 7) + "px";
+  tools.style.right =
+    Math.max(8, Math.min(innerWidth - 258, innerWidth - rect.right - 24)) +
+    "px";
+  tools.style.maxHeight = Math.max(80, innerHeight - rect.bottom - 16) + "px";
+}
+tools.addEventListener("beforetoggle", (e) => {
+  const open = e.newState === "open";
+  $("#zoom").setAttribute("aria-expanded", open);
+  if (open) {
+    labelZoom();
+    placeTools();
+  }
+});
+window.addEventListener("resize", () => {
+  if (tools.matches(":popover-open")) placeTools();
+});
+function changeZoom(step) {
+  if (!canZoom || zoomTimer || !live || reading || pausedAt || awaiting) return;
+  const percent = step ? steps[steps.indexOf(remoteZoom) + step] : 100;
+  if (!percent || percent === remoteZoom) return;
+  send({ type: "zoom", percent });
+  zoomTimer = setTimeout(() => {
+    zoomTimer = null;
+    labelZoom();
+    $("#toolNote").textContent = "未收到响应，请刷新画面";
+  }, 3500);
+  labelZoom();
+}
+$("#smaller").onclick = () => changeZoom(-1);
+$("#larger").onclick = () => changeZoom(1);
+$("#normal").onclick = () => changeZoom(0);
+for (const id of ["fit", "original"])
+  $("#" + id).onclick = () => {
+    actual = id === "original";
+    fit();
+    labelZoom();
+  };
+let qualityPreference = "balanced";
+const qualityOptions = [...document.querySelectorAll("[data-quality]")];
+for (const button of qualityOptions)
+  button.onclick = () => {
+    qualityPreference = button.dataset.quality;
+    send({ type: "quality", quality: qualityPreference });
+  };
+$("#resync").onclick = () => {
+  if (!route || $("#routes").open) return;
+  tools.hidePopover();
+  connect();
+};
 function status(name, title = "", description = "", spin = false) {
   live = !title;
   document.body.classList.toggle("live", live);
@@ -275,6 +349,7 @@ function status(name, title = "", description = "", spin = false) {
   $(".pulse").hidden = !spin;
   $("#retry").hidden = live;
   $("#again").hidden = live || spin;
+  $("#zoom").disabled = !route;
   $("#switch").disabled = !live;
   $("#add").disabled = !live;
   $("#pause").disabled = !live;
@@ -288,6 +363,11 @@ function status(name, title = "", description = "", spin = false) {
     if (socket && !document.hidden) meter.start(socket);
   }
   if (!live) {
+    tools.hidePopover();
+    clearTimeout(zoomTimer);
+    zoomTimer = null;
+    canZoom = false;
+    remoteZoom = 100;
     gesture = click = null;
     keyboard.reset();
     form.hidden = true;
@@ -303,6 +383,8 @@ let autoResume = false;
 function suspend() {
   if (!socket || pausedAt) return;
   meter.stop();
+  tools.hidePopover();
+  mirror?.resetPointer();
   refocus = document.activeElement === keys;
   keyboard.reset();
   keys.blur();
@@ -378,6 +460,7 @@ function connect() {
     autoResume = true;
     return;
   }
+  $("#quality").hidden = true;
   status("连接中", "正在连接 " + route.appName, "", true);
   deadline = setTimeout(
     () => choose("连接超时，请刷新设备列表或尝试另一通道。"),
@@ -391,13 +474,66 @@ function connect() {
   }
   const path = "/mirror/" + target + "/" + mode;
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = (socket = new WebSocket(protocol + "//" + location.host + path));
-  if (mode === "dom") ws.binaryType = "arraybuffer";
-  let premultiplied = false;
-  ws.onmessage = async ({ data }) => {
+  const modern = mode === "frames" || typeof DecompressionStream === "function";
+  const ws = (socket = new WebSocket(
+    protocol + "//" + location.host + path,
+    modern ? "kitedock.v2" : [],
+  ));
+  ws.binaryType = "arraybuffer";
+  let meta,
+    previous,
+    drawn = 0,
+    ordered = Promise.resolve();
+  const decode = domDecoder();
+  ws.onmessage = ({ data }) => {
     if (socket !== ws) return;
-    if (typeof data === "string") {
-      const packet = JSON.parse(data);
+    if (mode === "dom") {
+      ordered = ordered
+        .then(async () => {
+          if (socket !== ws) return;
+          const packet = await decode(data);
+          if (socket !== ws || !packet) return;
+          if (packet instanceof ArrayBuffer) mirror?.image(packet);
+          else await receive(packet);
+        })
+        .catch(() => ws.close(4012, "Invalid DOM stream"));
+    } else {
+      try {
+        const packet = typeof data === "string" ? JSON.parse(data) : data;
+        receive(packet).catch(() => ws.close(4011, "Invalid frame stream"));
+      } catch {
+        ws.close(4011, "Invalid frame metadata");
+      }
+    }
+  };
+  async function receive(packet) {
+    if (!(packet instanceof ArrayBuffer)) {
+      if (packet.type === "quality") {
+        if (
+          $("#quality").hidden &&
+          packet.quality === "balanced" &&
+          qualityPreference !== "balanced"
+        ) {
+          ws.send(
+            JSON.stringify({ type: "quality", quality: qualityPreference }),
+          );
+        }
+        $("#quality").hidden = false;
+        for (const button of qualityOptions)
+          button.setAttribute(
+            "aria-pressed",
+            button.dataset.quality === packet.quality,
+          );
+        return;
+      }
+      if (packet.type === "zoom") {
+        clearTimeout(zoomTimer);
+        zoomTimer = null;
+        if (steps.includes(packet.percent)) remoteZoom = packet.percent;
+        labelZoom();
+        if (packet.failed) $("#toolNote").textContent = "此应用暂不支持缩放";
+        return;
+      }
       if (packet.type === "pong") return meter.pong(packet.id);
       if (packet.type === "dom") {
         const resized = width !== packet.width || height !== packet.height;
@@ -408,6 +544,7 @@ function connect() {
           if (packet.root) {
             mirror?.clear();
             canPause = packet.canPause === true;
+            canZoom = packet.canZoom === true;
             mirror = mirrorDOM(frame);
             ws.send('{"type":"images","version":1,"previews":1}');
           }
@@ -429,35 +566,46 @@ function connect() {
         if (resized) labelZoom();
         return;
       }
-      ({ width, height, premultiplied } = packet);
-      fit();
-      if (live) labelZoom();
-      return;
-    }
-    if (mode === "dom") {
-      mirror?.image(data);
-      return;
-    }
-    try {
-      const stream = premultiplied;
-      const frame = await createImageBitmap(data, {
-        premultiplyAlpha: stream ? "none" : "premultiply",
-      });
-      if (ws === socket) {
-        if (canvas.width !== frame.width || canvas.height !== frame.height) {
-          canvas.width = frame.width;
-          canvas.height = frame.height;
-        }
-        display.draw(frame, stream);
-        if (!live) status("实时");
+      if (packet.width && packet.height) {
+        meta = packet;
+        canZoom = !!meta.seq;
       }
-      frame.close();
+      return;
+    }
+    const { seq, reuse, width: w, height: h, premultiplied: stream } = meta;
+    let bitmap;
+    try {
+      previous = restoreFrame(packet, previous, reuse);
+      bitmap = await createImageBitmap(
+        new Blob([previous], {
+          type: previous[0] === 0x52 ? "image/webp" : "image/png",
+        }),
+        {
+          premultiplyAlpha: stream ? "none" : "premultiply",
+        },
+      );
+      if (ws !== socket || (seq && seq <= drawn)) return;
+      if (seq) drawn = seq;
+      if (!live || w !== width || h !== height) {
+        width = w;
+        height = h;
+        fit();
+        labelZoom();
+      }
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+      }
+      display.draw(bitmap, stream);
+      if (!live) status("实时");
     } catch {
       ws.close(4011, "Frame unavailable");
     } finally {
-      if (ws === socket && ws.readyState === 1) ws.send('{"type":"ack"}');
+      bitmap?.close();
+      if (ws === socket && ws.readyState === 1)
+        ws.send(JSON.stringify({ type: "ack", seq }));
     }
-  };
+  }
   ws.onclose = (e) => {
     if (ws !== socket) return;
     if (e.code === 4004) return location.replace("/");
@@ -502,13 +650,6 @@ $("#full").onclick = () =>
   document.fullscreenElement
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
-$("#zoom").onclick = (e) => {
-  actual = !actual;
-  e.currentTarget.setAttribute("aria-pressed", actual);
-  e.currentTarget.textContent = actual ? "适配" : "1:1";
-  labelZoom();
-  fit();
-};
 $("#keyboard").onclick = (e) => {
   form.hidden = !form.hidden;
   e.currentTarget.setAttribute("aria-pressed", !form.hidden);
@@ -545,7 +686,10 @@ function point(e) {
   };
 }
 function mouse(type, e, button = "none", buttons = 0, clickCount = 0) {
-  send({ type, ...point(e), button, buttons, clickCount });
+  const location = point(e);
+  if (type === "mouseMoved" && !reading && !pausedAt && !awaiting)
+    mirror?.hover(location);
+  send({ type, ...location, button, buttons, clickCount });
 }
 surface.oncontextmenu = (e) => e.preventDefault();
 surface.onpointerdown = (e) => {
@@ -570,8 +714,10 @@ surface.onpointerdown = (e) => {
   }
 };
 surface.onpointerleave = (e) => {
-  if (e.isPrimary && e.pointerType !== "touch" && !gesture)
+  if (e.isPrimary && e.pointerType !== "touch" && !gesture) {
+    mirror?.hover(null);
     send({ type: "leave" });
+  }
 };
 surface.onpointermove = (e) => {
   if (!e.isPrimary) return;
@@ -584,12 +730,11 @@ surface.onpointermove = (e) => {
   gesture.drag = true;
   if (actual) view.scrollBy(dx, dy);
   else
-    send({
-      type: "mouseWheel",
-      ...point(e),
-      deltaX: (dx * width) / surface.clientWidth,
-      deltaY: (dy * height) / surface.clientHeight,
-    });
+    wheel(
+      e,
+      (dx * width) / surface.clientWidth,
+      (dy * height) / surface.clientHeight,
+    );
   gesture.x = e.clientX;
   gesture.y = e.clientY;
 };
@@ -598,10 +743,19 @@ surface.onpointerup = surface.onpointercancel = (e) => {
   const { touch, button, count, drag } = gesture;
   gesture = null;
   if (touch && (drag || e.type === "pointercancel")) return;
-  if (touch) mouse("mousePressed", e, button, 1, count);
+  if (touch) {
+    if (mode === "frames") positionKeys(e.clientX, e.clientY);
+    mouse("mousePressed", e, button, 1, count);
+  }
   mouse("mouseReleased", e, button, 0, count);
   click = { button, count, t: e.timeStamp, x: e.clientX, y: e.clientY };
 };
+function wheel(e, deltaX, deltaY) {
+  const location = point(e);
+  if (live && !reading && !pausedAt && !awaiting && !$("#routes").open)
+    mirror?.scroll(location, deltaX, deltaY, roundTrip);
+  send({ type: "mouseWheel", ...location, deltaX, deltaY });
+}
 surface.onwheel = (e) => {
   if (actual && e.altKey) return;
   e.preventDefault();
@@ -611,19 +765,24 @@ surface.onwheel = (e) => {
       : e.deltaMode === 2
         ? height
         : width / surface.clientWidth;
-  send({
-    type: "mouseWheel",
-    ...point(e),
-    deltaX: e.deltaX * unit,
-    deltaY: e.deltaY * unit,
-  });
+  wheel(e, e.deltaX * unit, e.deltaY * unit);
 };
 const text = (value) => {
   if (value) send({ type: "text", text: value });
 };
+let draftComposing = false;
+$("#draft").oncompositionstart = () => (draftComposing = true);
+$("#draft").oncompositionend = () => (draftComposing = false);
 form.onsubmit = (e) => {
   e.preventDefault();
   if (!live || reading || awaiting || pausedAt) return;
+  if (
+    draftComposing ||
+    document.hidden ||
+    $("#routes").open ||
+    socket?.readyState !== 1
+  )
+    return;
   text($("#draft").value);
   $("#draft").value = "";
   keys.focus({ preventScroll: true });

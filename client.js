@@ -75,6 +75,7 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
         connect(stream, {
           key: id + "/" + app.id,
           channel: m.channel,
+          modern: m.modern === true,
           open: () => resolve(app),
         });
       });

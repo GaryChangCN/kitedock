@@ -249,7 +249,14 @@ export function relay(env = process.env, identify, provider) {
     session.sockets.add(viewer);
     viewer.once("close", () => finish(s));
     s.timer = setTimeout(() => finish(s), 12000);
-    agent.ws.send(JSON.stringify({ ticket, app, channel }));
+    agent.ws.send(
+      JSON.stringify({
+        ticket,
+        app,
+        channel,
+        modern: viewer.protocol === "kitedock.v2",
+      }),
+    );
   }
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy());
