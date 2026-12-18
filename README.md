@@ -11,7 +11,7 @@
 1. 下载 [compose.yaml](https://github.com/GaryChangCN/kitedock/blob/main/compose.yaml) 和 [.env.example](https://github.com/GaryChangCN/kitedock/blob/main/.env.example) 到同一私有目录。将后者复制为 `.env`，权限设为 600。
 2. 在 [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) 创建隧道，配置一个独立的公开主机名（例如 `mirror.example.org`），服务地址填 `http://relay:8080`。将隧道令牌写入 `TUNNEL_TOKEN`，将 `PUBLIC_ORIGIN` 设为 `https://mirror.example.org`，末尾不带斜杠。保留原始 Host。不要对该域名启用强制缓存、脚本重写或请求内容日志。
 3. 在 [GitHub OAuth Apps](https://github.com/settings/developers) 注册自用应用。Homepage URL 填 `PUBLIC_ORIGIN` 的值。回调地址为同一来源下的 `/auth/callback`，例如 `https://mirror.example.org/auth/callback`。复制 Client ID 和生成的 Client Secret 到 `GITHUB_CLIENT_ID` 和 `GITHUB_CLIENT_SECRET`，无需开启 Device Flow。
-4. 运行 `gh api user --jq .id` 查询本人数字 ID，填入 `GITHUB_ALLOWED_IDS`。多人共享时以逗号分隔。不要填写用户名。空名单会阻止启动。
+4. 将 GitHub 登录用户名填入 `GITHUB_ALLOWED_USERS`，例如 `alice,bob`。填写个人主页地址中 github.com/ 后面的用户名，不要填写显示名称或邮箱。多人时还要在下节分配设备。空名单会阻止启动。
 5. 在受控电脑上按下一节生成独立密钥。将输出的 `DEVICE_KEYS` 写入 NAS 的 `.env`。多设备用英文逗号拼接 `设备名:摘要`。不要将电脑密钥原文放在 NAS 或上传到仓库。
 6. 在 NAS 部署目录执行以下命令。打开自己的 HTTPS 域名，使用 GitHub 登录。
 
@@ -24,17 +24,17 @@ docker compose ps
 
 ## 多用户和设备授权
 
-配置保存在 NAS 的 `.env`，也可以通过 Compose 注入同名环境变量。使用固定数字 ID，避免用户名变化造成授权转移。通过 `gh api users/USERNAME --jq .id` 核实账号。
+配置保存在 NAS 的 `.env`，也可以通过 Compose 注入同名环境变量。服务端用 GitHub OAuth 返回的 `login` 核对用户名，忽略大小写和配置中可选的 @ 前缀。用户名变更后应立即更新白名单，避免旧名被其他人注册后获得授权。如需固定身份，可改用 `GITHUB_ALLOWED_IDS` 和数字 ID 形式的设备授权，不能同时配置两种名单。
 
 ```dotenv
-GITHUB_ALLOWED_IDS=123,456
+GITHUB_ALLOWED_USERS=alice,bob
 DEVICE_KEYS=laptop:HASH_A,studio:HASH_B,shared:HASH_C
-DEVICE_ACCESS=laptop:123,studio:456,shared:123+456
+DEVICE_ACCESS=laptop:alice,studio:bob,shared:alice+bob
 ```
 
 - 将每个 HASH 替换为各自电脑生成的密钥摘要。每台电脑有唯一别名和独立密钥。
-- 123 只能看到 laptop 和 shared，456 只能看到 studio 和 shared。共享设备上的每位授权用户都有完整操作权，后连接同一应用的人会接管画面和输入。
-- 单用户可以省略 `DEVICE_ACCESS`，此时唯一账号拥有全部设备。多用户必须显式分配每台设备，缺项、重复设备或白名单外 ID 都会阻止启动。仅加入白名单但没有分配设备的用户看到空列表。
+- alice 只能看到 laptop 和 shared，bob 只能看到 studio 和 shared。共享设备上的每位授权用户都有完整操作权，后连接同一应用的人会接管画面和输入。
+- 单用户可以省略 `DEVICE_ACCESS`，此时唯一账号拥有全部设备。多用户必须显式分配每台设备，缺项、重复设备或白名单外账号 都会阻止启动。仅加入白名单但没有分配设备的用户看到空列表。
 - 更改权限时同时更新两个列表，运行 `docker compose up -d --force-recreate relay`。原会话全部失效，需要重新登录。请勿将配置文件提交到公开仓库。
 
 ## 连接电脑
@@ -42,7 +42,7 @@ DEVICE_ACCESS=laptop:123,studio:456,shared:123+456
 Node.js 22 或更新版本。客户端内置 macOS 发现规则。不同版本的应用可能禁用调试或更改页面地址。仅共享显式选择的应用，设备名使用不含个人信息的短别名。
 
 ```sh
-npm install --global https://github.com/GaryChangCN/kitedock/releases/download/v0.2.0/kitedock-0.2.0.tgz --registry=https://registry.npmjs.org
+npm install --global https://github.com/GaryChangCN/kitedock/releases/download/v0.2.1/kitedock-0.2.1.tgz --registry=https://registry.npmjs.org
 mkdir -p ~/.kitedock
 chmod 700 ~/.kitedock
 kitedock --generate-key --device laptop --key-file ~/.kitedock/laptop.key
@@ -79,4 +79,4 @@ kitedock --server https://mirror.example.org --device laptop \
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.2.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.2.1`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

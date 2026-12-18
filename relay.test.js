@@ -35,9 +35,17 @@ async function fixture(t, overrides = {}) {
     { ...env, ...overrides },
     async (cfg, code, verifier) => {
       assert.equal(digest(verifier), challenge);
-      return code === "allowed" ? "123" : code === "second" ? "456" : "999";
+      if (code === "allowed") return { id: 123, login: "Alice" };
+      if (code === "second") return { id: 456, login: "BoB" };
+      return {
+        id: 999,
+        login: "mallory",
+        name: "alice",
+        email: "alice@example.org",
+      };
     },
   );
+  // Simulate the tunnel forwarding the public Host for the loopback CLI.
   server.prependListener("upgrade", (req) => {
     if (req.headers.host === host) req.headers.host = "mirror.example.org";
   });
@@ -328,3 +336,49 @@ test(
     assert.deepEqual(await list(b), ["second", "shared"]);
   },
 );
+test("GitHub login allowlist ignores case and never matches display name or email", async (t) => {
+  const { login, begin, request, dial } = await fixture(t, {
+    GITHUB_ALLOWED_IDS: "",
+    GITHUB_ALLOWED_USERS: " @ALICE , bob ",
+    DEVICE_ACCESS: "pc:Alice",
+  });
+  const a = await login(),
+    b = await login("second");
+  const { path, cookie } = await begin();
+  assert.equal(
+    (await request(path + "denied&login=alice", cookie)).status,
+    403,
+  );
+  const agent = dial("/agent", {
+    "X-Mirror-Device": "pc",
+    Authorization: "Bearer " + key,
+  });
+  await once(agent, "open");
+  agent.send(JSON.stringify([{ id: "dsh", online: true }]));
+  agent.ping();
+  await once(agent, "pong");
+  const list = await request("/api/devices", a);
+  assert.equal(list.headers["x-kitedock-user"], "alice");
+  assert.equal(JSON.parse(list.text)[0].id, "pc");
+  assert.equal((await request("/api/devices", b)).text, "[]");
+  const [error] = await once(
+    dial("/mirror/pc/dsh/dom", { Cookie: b, Origin: origin }),
+    "error",
+  );
+  assert.match(error.message, /403/);
+});
+test("username mode refuses ambiguous, blank, wildcard or invalid accounts", () => {
+  for (const names of [
+    "",
+    "*",
+    "a,b,",
+    "alice@example.org",
+    "Alice Smith",
+    "@",
+  ]) {
+    assert.throws(() =>
+      relay({ ...env, GITHUB_ALLOWED_USERS: names, GITHUB_ALLOWED_IDS: "" }),
+    );
+  }
+  assert.throws(() => relay({ ...env, GITHUB_ALLOWED_USERS: "alice" }));
+});

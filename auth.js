@@ -28,17 +28,21 @@ export function settings(env) {
     throw Error(
       "Set PUBLIC_ORIGIN to a canonical https origin without a trailing slash",
     );
-  const owners = new Set(
-    (env.GITHUB_ALLOWED_IDS || "").split(",").map((id) => id.trim()),
-  );
+  const names = env.GITHUB_ALLOWED_USERS?.trim();
+  const ids = env.GITHUB_ALLOWED_IDS?.trim();
+  if (!!names === !!ids) throw Error("Configure exactly one GitHub allowlist");
+  const normalize = (value) =>
+    names ? value.trim().replace(/^@/, "").toLowerCase() : value.trim();
+  const owners = new Set((names || ids).split(",").map(normalize));
+  const pattern = names
+    ? /^[a-z0-9](?:[a-z0-9_-]{0,37}[a-z0-9])?$/
+    : /^[1-9]\d{0,19}$/;
   if (
-    ![...owners].every((id) => /^[1-9]\d{0,19}$/.test(id)) ||
+    ![...owners].every((value) => pattern.test(value)) ||
     !env.GITHUB_CLIENT_ID?.trim() ||
     !env.GITHUB_CLIENT_SECRET?.trim()
   )
-    throw Error(
-      "GitHub OAuth credentials and allowed numeric IDs are required",
-    );
+    throw Error("Invalid GitHub OAuth credentials or allowlist");
   const keys = new Map();
   for (const item of (env.DEVICE_KEYS || "").split(",")) {
     const pair = /^([a-z0-9_-]{1,40}):([\w-]{43})$/.exec(item.trim());
@@ -56,15 +60,18 @@ export function settings(env) {
       const [id, users, ...extra] = entry.trim().split(":");
       if (!keys.has(id) || access.has(id) || !users || extra.length)
         throw Error("Assign every device once in DEVICE_ACCESS");
-      const ids = users.split("+");
+      const ids = users.split("+").map(normalize);
       if (!ids.every((user) => owners.has(user)))
-        throw Error("DEVICE_ACCESS must use allowed GitHub IDs");
+        throw Error("DEVICE_ACCESS must reference allowed GitHub accounts");
       access.set(id, new Set(ids));
     }
     if (access.size !== keys.size)
       throw Error("Missing device assignment in DEVICE_ACCESS");
   }
   return {
+    // Only the authenticated GitHub response determines the identity.
+    identity: (profile) =>
+      names ? profile.login.toLowerCase() : String(profile.id),
     access,
     origin,
     host: new URL(origin).host,
@@ -101,7 +108,8 @@ async function github(config, code, verifier) {
     signal: AbortSignal.timeout(10000),
   });
   if (!user.ok) throw Error();
-  return String((await user.json()).id);
+  const { id, login } = await user.json();
+  return { id, login };
 }
 
 export function auth(config, identify = github) {
@@ -164,7 +172,7 @@ export function auth(config, identify = github) {
     states.delete(state);
     let owner;
     try {
-      owner = await identify(config, code, saved.verifier);
+      owner = config.identity(await identify(config, code, saved.verifier));
     } catch {
       return deny();
     }

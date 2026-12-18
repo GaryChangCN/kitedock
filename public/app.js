@@ -100,7 +100,7 @@ async function init() {
   $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "github";
   const user = response.headers.get("X-KiteDock-User");
   if (user) {
-    $("#logout").title = "退出 GitHub 账号 #" + user;
+    $("#logout").title = "退出 GitHub 账号 " + user;
     $("#logout").setAttribute("aria-label", $("#logout").title);
   }
   devices = await response.json();
