@@ -49,7 +49,7 @@ function options(list, items, value, select, empty) {
   list.scrollTop = previousScroll;
 }
 
-export function picker({ saved, save, launch, restore }) {
+export function picker({ saved, save, launch, restore, account }) {
   const panel = $("#routes"),
     start = $("#start"),
     refresh = $("#refresh");
@@ -220,11 +220,12 @@ export function picker({ saved, save, launch, restore }) {
       });
       if (response.status === 401) return location.replace("/");
       if (!response.ok) throw Error();
-      $("#logout").hidden =
-        response.headers.get("X-Mirror-Auth") !== "microsoft";
-      $("#manage").hidden = $("#logout").hidden;
       const next = await response.json();
       if (request !== controller) return;
+      account(
+        response.headers.get("X-Mirror-Auth") === "microsoft",
+        response.headers.get("X-KiteDock-User"),
+      );
       if (!error && !force && JSON.stringify(next) === JSON.stringify(devices))
         return;
       error = "";

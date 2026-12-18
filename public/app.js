@@ -60,6 +60,67 @@ function selectText(enabled) {
 }
 $("#selectText").onclick = () => selectText(!reading);
 
+const profileButton = $("#profile"),
+  accountMenu = $("#accountMenu");
+let profileKey, profileRequest;
+function showProfile({ name = "", username = "" } = {}) {
+  const label = name || username || "Microsoft 账号";
+  $("#displayName").textContent = label;
+  $("#username").textContent = username;
+  $("#username").hidden = !username || username === label;
+  const words = (name || username.split("@")[0]).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const first = (word) => Array.from(word ?? "")[0] || "";
+  const initials =
+    first(words[0]) + (words.length > 1 ? first(words.at(-1)) : "");
+  for (const avatar of document.querySelectorAll(".avatar"))
+    avatar.textContent = initials.toUpperCase() || "M";
+}
+async function account(signedIn, key) {
+  profileButton.hidden = !signedIn;
+  if (!signedIn) {
+    profileRequest?.abort();
+    profileKey = undefined;
+    accountMenu.hidePopover();
+    showProfile();
+    return;
+  }
+  if (key === profileKey) return;
+  profileKey = undefined;
+  profileRequest?.abort();
+  const request = (profileRequest = new AbortController());
+  showProfile();
+  try {
+    const response = await fetch("/api/me", {
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
+    });
+    if (!response.ok) return;
+    const info = await response.json();
+    if (request.signal.aborted) return;
+    showProfile(info);
+    profileKey = key;
+  } catch {
+    /* Keep account actions available during a transient error. */
+  }
+}
+function placeProfile() {
+  const rect = profileButton.getBoundingClientRect();
+  const top = $("#toolbar").getBoundingClientRect().bottom + 6;
+  accountMenu.style.top = top + "px";
+  accountMenu.style.right = Math.max(10, innerWidth - rect.right) + "px";
+  accountMenu.style.maxHeight = Math.max(90, innerHeight - top - 10) + "px";
+}
+accountMenu.addEventListener("beforetoggle", (e) => {
+  const open = e.newState === "open";
+  profileButton.setAttribute("aria-expanded", open);
+  if (open) placeProfile();
+});
+window.addEventListener("resize", () => {
+  if (accountMenu.matches(":popover-open")) placeProfile();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) accountMenu.hidePopover();
+});
+
 const drafts = new Map();
 let selected;
 const { open: openPicker, close: closePicker } = picker({
@@ -67,6 +128,7 @@ const { open: openPicker, close: closePicker } = picker({
   save,
   launch,
   restore,
+  account,
 });
 const tabs = new Map();
 let switching;
@@ -242,6 +304,7 @@ function setFolded(folded) {
   for (const id of ["#expand", "#collapse"])
     $(id).setAttribute("aria-expanded", !folded);
   if (folded) {
+    accountMenu.hidePopover();
     tools.hidePopover();
     if (reading) selectText(false);
     form.hidden = true;
@@ -426,6 +489,7 @@ window.addEventListener("pageshow", () => {
 });
 $("#manage").onclick = () => location.assign("/devices.html");
 $("#logout").onclick = async () => {
+  accountMenu.hidePopover();
   disconnect();
   try {
     const response = await fetch("/auth/logout", { method: "POST" });

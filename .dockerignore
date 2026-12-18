@@ -7,6 +7,7 @@
 !public/*.html
 !public/*.js
 !public/style.css
+!public/favicon.svg
 !pairing.js
 !label.js
 !microsoft.js

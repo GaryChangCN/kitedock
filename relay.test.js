@@ -40,7 +40,13 @@ async function fixture(t, overrides = {}, provider) {
     { ...env, ...overrides },
     async (cfg, code, verifier) => {
       assert.equal(digest(verifier), challenge);
-      if (code === "allowed") return { id: alice, login: "Alice" };
+      if (code === "allowed")
+        return {
+          id: alice,
+          login: "Alice",
+          name: "林青",
+          username: "alice@example.org",
+        };
       if (code === "second") return { id: bob, login: "BoB" };
       return {
         id: otherId,
@@ -130,6 +136,23 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
   const { request, begin, login } = await fixture(t);
   assert.equal((await request("/api/devices")).status, 401);
   assert.match((await request("/")).text, /auth\/login/);
+  assert.equal((await request("/api/me")).status, 401);
+  assert.equal((await request("/app.js")).status, 401);
+  assert.match(
+    (await request("/favicon.svg")).headers["content-type"],
+    /^image\/svg\+xml/,
+  );
+  assert.equal((await request("/theme.js")).status, 200);
+  assert.equal(
+    (await request("/favicon.ico")).headers.location,
+    "/favicon.svg",
+  );
+  const browser = await login();
+  for (const path of ["/", "/devices.html", "/login.html"]) {
+    const page = await request(path, browser);
+    assert.match(page.text, /rel="icon"[^>]+favicon.svg/);
+    assert.ok(page.text.includes('src="/theme.js"'));
+  }
   const { path, cookie } = await begin();
   assert.equal((await request(path + "allowed")).status, 403);
   assert.equal((await request(path + "denied", cookie)).status, 403);
@@ -141,7 +164,14 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
     403,
   );
   assert.equal((await request("/api/devices", token)).text, "[]");
+  const me = await request("/api/me", token);
+  assert.deepEqual(JSON.parse(me.text), {
+    name: "林青",
+    username: "alice@example.org",
+  });
+  assert.match(me.headers["cache-control"], /no-store/);
   assert.equal((await request("/auth/logout", token, "POST")).status, 204);
+  assert.equal((await request("/api/me", token)).status, 401);
   assert.equal((await request("/api/devices", token)).status, 401);
 });
 test(
@@ -478,6 +508,11 @@ test("Microsoft allowlist uses verified object IDs and ignores display name or e
   await once(agent, "pong");
   const list = await request("/api/devices", a);
   assert.equal(list.headers["x-kitedock-user"], alice);
+  assert.deepEqual(JSON.parse((await request("/api/me", b)).text), {
+    name: "",
+    username: "",
+  });
+  assert.equal(JSON.parse((await request("/api/me", a)).text).name, "林青");
   assert.equal(JSON.parse(list.text)[0].id, "pc");
   assert.equal((await request("/api/devices", b)).text, "[]");
   const [error] = await once(

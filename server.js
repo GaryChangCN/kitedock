@@ -15,6 +15,8 @@ const assets = new Map(
     ["/latency.js", "latency.js", "text/javascript"],
     ["/keyboard.js", "keyboard.js", "text/javascript"],
     ["/app.js", "app.js", "text/javascript"],
+    ["/theme.js", "theme.js", "text/javascript"],
+    ["/favicon.svg", "favicon.svg", "image/svg+xml"],
     ["/style.css", "style.css", "text/css"],
   ].map(([path, name, type]) => [
     path,
@@ -40,7 +42,9 @@ const server = http.createServer((req, res) => {
       .catch(() => res.writeHead(503).end());
     return;
   }
-  const file = assets.get(req.url);
+  const file = assets.get(
+    req.url === "/favicon.ico" ? "/favicon.svg" : req.url,
+  );
   if (req.headers.host !== host || !file || req.method !== "GET")
     return res.writeHead(404).end();
   res
@@ -50,7 +54,7 @@ const server = http.createServer((req, res) => {
       "Content-Security-Policy":
         req.url === "/frame.html"
           ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
-          : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src blob:; connect-src 'self' ws://" +
+          : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' ws://" +
             host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "Cross-Origin-Resource-Policy": "same-origin",

@@ -23,6 +23,8 @@ const files = new Map(
     "dom.js",
     "images.js",
     "renderer.js",
+    "theme.js",
+    "favicon.svg",
     "login.html",
     "devices.html",
     "manage.js",
@@ -30,9 +32,12 @@ const files = new Map(
     "/" + name,
     [
       readFileSync(new URL("./public/" + name, import.meta.url)),
-      { html: "text/html", css: "text/css", js: "text/javascript" }[
-        name.split(".").pop()
-      ],
+      {
+        html: "text/html",
+        css: "text/css",
+        js: "text/javascript",
+        svg: "image/svg+xml",
+      }[name.split(".").pop()],
     ],
   ]),
 );
@@ -78,7 +83,7 @@ export function relay(env = process.env, identify, provider) {
       "Content-Security-Policy",
       req.url === "/frame.html"
         ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
-        : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src blob:; connect-src 'self' wss://" +
+        : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' wss://" +
             config.host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
@@ -98,8 +103,18 @@ export function relay(env = process.env, identify, provider) {
       );
     }
     if (req.method !== "GET") return res.writeHead(405).end();
-    if (!session && path !== "/" && path !== "/style.css")
+    if (path === "/favicon.ico")
+      return res.writeHead(302, { Location: "/favicon.svg" }).end();
+    if (
+      !session &&
+      !["/", "/style.css", "/theme.js", "/favicon.svg"].includes(path)
+    )
       return res.writeHead(401).end();
+    if (path === "/api/me") {
+      return res
+        .writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify(session.profile));
+    }
     if (path === "/api/devices") {
       const list = [...agents.values()]
         .filter((a) => a.apps.length && mayView(session, a.id))

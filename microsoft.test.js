@@ -71,7 +71,25 @@ test("Microsoft ID tokens require valid signature, audience, tenant, validity an
   const token = await sign();
   assert.deepEqual(await verifyIdentity(config, token, "login123"), {
     id: oid,
+    name: "",
+    username: "alice@example.org",
   });
+  assert.deepEqual(
+    await verifyIdentity(
+      config,
+      await sign({ name: "  林\u202e青 ", preferred_username: oid }),
+      "login123",
+    ),
+    { id: oid, name: "林青", username: "" },
+  );
+  assert.deepEqual(
+    await verifyIdentity(
+      config,
+      await sign({ name: {}, preferred_username: "a".repeat(257) }),
+      "login123",
+    ),
+    { id: oid, name: "", username: "" },
+  );
   await assert.rejects(verifyIdentity(config, token, "unrelated"));
   for (const changed of [
     { tid: oid },

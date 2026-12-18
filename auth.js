@@ -187,6 +187,8 @@ export function auth(config, identify = identifyMicrosoft) {
       owner,
       account: config.account(owner),
       login: owner,
+      // Display metadata stays in this browser session, never in the device DB.
+      profile: { name: profile.name || "", username: profile.username || "" },
       expires: Date.now() + 8 * 3600000,
       sockets: new Set(),
     });

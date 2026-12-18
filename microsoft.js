@@ -46,7 +46,16 @@ export async function verifyIdentity(config, token, nonce) {
     throw Error("Invalid Microsoft identity");
   }
   // Display names and email aliases are mutable. Only authorize using the object ID.
-  return { id: payload.oid.toLowerCase() };
+  function label(value) {
+    if (typeof value !== "string" || value.length > 256) return "";
+    const text = value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
+    return uuid.test(text.toLowerCase()) ? "" : text;
+  }
+  return {
+    id: payload.oid.toLowerCase(),
+    name: label(payload.name),
+    username: label(payload.preferred_username),
+  };
 }
 
 async function exchange(config, path, fields) {
