@@ -53,6 +53,8 @@ function forward(src, dst) {
 export function relay(env = process.env, identify) {
   const config = settings(env),
     login = auth(config, identify);
+  const mayView = (session, id) =>
+    config.access.get(id)?.has(session.owner) === true;
   const agents = new Map(),
     streams = new Map(),
     current = new Map();
@@ -81,12 +83,13 @@ export function relay(env = process.env, identify) {
       return res.writeHead(401).end();
     if (path === "/api/devices") {
       const list = [...agents.values()]
-        .filter((a) => a.apps.length)
+        .filter((a) => a.apps.length && mayView(session, a.id))
         .map(({ id, apps }) => ({ id, label: id, apps }));
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
           "X-Mirror-Auth": "github",
+          "X-KiteDock-User": session.owner,
         })
         .end(JSON.stringify(list));
     }
@@ -194,6 +197,7 @@ export function relay(env = process.env, identify) {
       /^\/mirror\/([a-z0-9_-]{1,40})\/(dsh|codex)\/(dom|frames)$/.exec(req.url);
     if (!session || !match || req.headers.origin !== config.origin)
       return deny();
+    if (!mayView(session, match[1])) return deny();
     const agent = agents.get(match[1]);
     if (
       !agent ||
@@ -219,6 +223,4 @@ export function relay(env = process.env, identify) {
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  relay().listen(8080, "0.0.0.0", () =>
-    console.log("KiteDock relay ready"),
-  );
+  relay().listen(8080, "0.0.0.0", () => console.log("KiteDock relay ready"));

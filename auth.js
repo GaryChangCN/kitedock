@@ -46,7 +46,26 @@ export function settings(env) {
       throw Error("Invalid or duplicate DEVICE_KEYS");
     keys.set(pair[1], pair[2]);
   }
+  // Expanding the login allowlist must never grant implicit device access.
+  const access = new Map();
+  const policy = env.DEVICE_ACCESS?.trim();
+  if (!policy && owners.size === 1) {
+    for (const id of keys.keys()) access.set(id, owners);
+  } else {
+    for (const entry of (policy || "").split(",")) {
+      const [id, users, ...extra] = entry.trim().split(":");
+      if (!keys.has(id) || access.has(id) || !users || extra.length)
+        throw Error("Assign every device once in DEVICE_ACCESS");
+      const ids = users.split("+");
+      if (!ids.every((user) => owners.has(user)))
+        throw Error("DEVICE_ACCESS must use allowed GitHub IDs");
+      access.set(id, new Set(ids));
+    }
+    if (access.size !== keys.size)
+      throw Error("Missing device assignment in DEVICE_ACCESS");
+  }
   return {
+    access,
     origin,
     host: new URL(origin).host,
     owners,
@@ -153,7 +172,11 @@ export function auth(config, identify = github) {
     revoke(read(req, sessionName));
     const id = random();
     if (sessions.size >= 128) revoke(sessions.keys().next().value);
-    sessions.set(id, { expires: Date.now() + 8 * 3600000, sockets: new Set() });
+    sessions.set(id, {
+      owner,
+      expires: Date.now() + 8 * 3600000,
+      sockets: new Set(),
+    });
     return redirect("/", [
       cookie(stateName, "", 0),
       cookie(sessionName, id, 8 * 3600),

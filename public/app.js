@@ -98,13 +98,18 @@ async function init() {
   if (response.status === 401) return location.replace("/");
   if (!response.ok) throw Error("Relay unavailable");
   $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "github";
+  const user = response.headers.get("X-KiteDock-User");
+  if (user) {
+    $("#logout").title = "退出 GitHub 账号 #" + user;
+    $("#logout").setAttribute("aria-label", $("#logout").title);
+  }
   devices = await response.json();
   if (!devices.length) {
     setFolded(false);
     return status(
       "等待电脑",
-      "还没有电脑连接",
-      "在电脑上启动 kitedock，然后点重新连接。",
+      "暂无可用电脑",
+      "请确认账号已获设备授权，在电脑上启动 kitedock 后重新连接。",
     );
   }
   host.replaceChildren();
@@ -217,7 +222,14 @@ $("#logout").onclick = async () => {
   disconnect();
   try {
     const response = await fetch("/auth/logout", { method: "POST" });
-    if (response.ok) return location.replace("/");
+    if (response.ok) {
+      try {
+        for (const name of Object.keys(localStorage))
+          if (name === "mirror.host" || name.startsWith("mirror.app."))
+            localStorage.removeItem(name);
+      } catch {}
+      return location.replace("/");
+    }
   } catch {}
   status("退出失败", "未能注销，请再次尝试");
 };

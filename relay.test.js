@@ -29,12 +29,15 @@ test("relay refuses insecure or incomplete configuration", () => {
     assert.throws(() => relay({ ...env, ...patch }));
 });
 
-async function fixture(t) {
+async function fixture(t, overrides = {}) {
   let challenge;
-  const server = relay(env, async (cfg, code, verifier) => {
-    assert.equal(digest(verifier), challenge);
-    return code === "allowed" ? "123" : "999";
-  });
+  const server = relay(
+    { ...env, ...overrides },
+    async (cfg, code, verifier) => {
+      assert.equal(digest(verifier), challenge);
+      return code === "allowed" ? "123" : code === "second" ? "456" : "999";
+    },
+  );
   server.prependListener("upgrade", (req) => {
     if (req.headers.host === host) req.headers.host = "mirror.example.org";
   });
@@ -84,9 +87,9 @@ async function fixture(t) {
       cookie: headers["set-cookie"][0].split(";")[0],
     };
   }
-  async function login() {
+  async function login(code = "allowed") {
     const { path, cookie } = await begin();
-    const answer = await request(path + "allowed", cookie);
+    const answer = await request(path + code, cookie);
     assert.equal(answer.status, 303);
     const set = answer.headers["set-cookie"][1];
     assert.match(set, /Secure; HttpOnly; SameSite=Lax/);
@@ -256,5 +259,72 @@ test(
     const ended = once(dom, "close");
     stop();
     await ended;
+  },
+);
+test("multi-user configuration fails closed for missing or ambiguous grants", () => {
+  for (const DEVICE_ACCESS of [
+    "",
+    "pc:",
+    "pc:999",
+    "pc:123,pc:456",
+    "other:123",
+    "pc:*",
+    "pc:123+456:999",
+  ]) {
+    assert.throws(() =>
+      relay({ ...env, GITHUB_ALLOWED_IDS: "123,456", DEVICE_ACCESS }),
+    );
+  }
+});
+test(
+  "only authorized users can list and open a device, including shared devices",
+  { timeout: 5000 },
+  async (t) => {
+    const keys = { first: random(), second: random(), shared: random() };
+    const { login, request, dial } = await fixture(t, {
+      GITHUB_ALLOWED_IDS: "123,456",
+      DEVICE_KEYS: Object.entries(keys)
+        .map(([id, k]) => id + ":" + digest(k))
+        .join(","),
+      DEVICE_ACCESS: "first:123,second:456,shared:123+456",
+    });
+    const a = await login(),
+      b = await login("second");
+    for (const [id, k] of Object.entries(keys)) {
+      const agent = dial("/agent", {
+        "X-Mirror-Device": id,
+        Authorization: "Bearer " + k,
+      });
+      await once(agent, "open");
+      agent.send(JSON.stringify([{ id: "dsh", online: true }]));
+      agent.ping();
+      await once(agent, "pong");
+    }
+    const list = async (cookie) =>
+      JSON.parse((await request("/api/devices", cookie)).text).map((d) => d.id);
+    assert.deepEqual(await list(a), ["first", "shared"]);
+    assert.deepEqual(await list(b), ["second", "shared"]);
+    function viewer(name, cookie, mode = "dom") {
+      return dial("/mirror/" + name + "/dsh/" + mode, {
+        Origin: origin,
+        Cookie: cookie,
+      });
+    }
+    const mine = viewer("first", a);
+    await once(mine, "open");
+    for (const mode of ["dom", "frames"]) {
+      const [error] = await once(viewer("first", b, mode), "error");
+      assert.match(error.message, /403/);
+    }
+    assert.equal(mine.readyState, 1);
+    const shared = viewer("shared", a);
+    await once(shared, "open");
+    const replaced = once(shared, "close");
+    const other = viewer("shared", b);
+    await once(other, "open");
+    assert.equal((await replaced)[0], 4001);
+    await request("/auth/logout", a, "POST");
+    assert.equal(other.readyState, 1);
+    assert.deepEqual(await list(b), ["second", "shared"]);
   },
 );

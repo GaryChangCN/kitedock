@@ -1,6 +1,6 @@
 services:
   relay:
-    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.1.0}
+    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.2.0}
     restart: unless-stopped
     init: true
     read_only: true
@@ -12,6 +12,7 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?Set GITHUB_CLIENT_SECRET}
       GITHUB_ALLOWED_IDS: ${GITHUB_ALLOWED_IDS:?Set GITHUB_ALLOWED_IDS}
       DEVICE_KEYS: ${DEVICE_KEYS:?Set DEVICE_KEYS}
+      DEVICE_ACCESS: ${DEVICE_ACCESS:-}
   tunnel:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped

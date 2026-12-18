@@ -2,7 +2,7 @@
 
 浏览器访问自己电脑上运行的 Codex 或 DeepSeek Harness。电脑保留真实会话，NAS 负责 GitHub 登录、设备列表和连接转发。可切换电脑、应用、DOM 增量流和 PNG 画面流。桌面客户端在前台运行，通过出站 WSS 接入。云端不接收原始 CDP 指令。
 
-**权限边界**  获准的用户能看到应用内容、输入文字、执行对话中的操作和批准请求。每个获准账号可访问该实例的全部已配对设备。仅在本人拥有或明确获准的设备和网络上使用。上线前请读完下面的安全说明。
+**权限边界**  获准的用户能看到应用内容、输入文字、执行对话中的操作和批准请求。多用户模式按设备分配权限，列表和控制连接均由服务器校验。仅在本人拥有或明确获准的设备和网络上使用。上线前请读完下面的安全说明。
 
 ## 在 NAS 部署
 
@@ -22,12 +22,27 @@ docker compose up -d
 docker compose ps
 ```
 
+## 多用户和设备授权
+
+配置保存在 NAS 的 `.env`，也可以通过 Compose 注入同名环境变量。使用固定数字 ID，避免用户名变化造成授权转移。通过 `gh api users/USERNAME --jq .id` 核实账号。
+
+```dotenv
+GITHUB_ALLOWED_IDS=123,456
+DEVICE_KEYS=laptop:HASH_A,studio:HASH_B,shared:HASH_C
+DEVICE_ACCESS=laptop:123,studio:456,shared:123+456
+```
+
+- 将每个 HASH 替换为各自电脑生成的密钥摘要。每台电脑有唯一别名和独立密钥。
+- 123 只能看到 laptop 和 shared，456 只能看到 studio 和 shared。共享设备上的每位授权用户都有完整操作权，后连接同一应用的人会接管画面和输入。
+- 单用户可以省略 `DEVICE_ACCESS`，此时唯一账号拥有全部设备。多用户必须显式分配每台设备，缺项、重复设备或白名单外 ID 都会阻止启动。仅加入白名单但没有分配设备的用户看到空列表。
+- 更改权限时同时更新两个列表，运行 `docker compose up -d --force-recreate relay`。原会话全部失效，需要重新登录。请勿将配置文件提交到公开仓库。
+
 ## 连接电脑
 
 Node.js 22 或更新版本。客户端内置 macOS 发现规则。不同版本的应用可能禁用调试或更改页面地址。仅共享显式选择的应用，设备名使用不含个人信息的短别名。
 
 ```sh
-npm install --global kitedock --registry=https://registry.npmjs.org
+npm install --global https://github.com/GaryChangCN/kitedock/releases/download/v0.2.0/kitedock-0.2.0.tgz --registry=https://registry.npmjs.org
 mkdir -p ~/.kitedock
 chmod 700 ~/.kitedock
 kitedock --generate-key --device laptop --key-file ~/.kitedock/laptop.key
@@ -64,4 +79,4 @@ kitedock --server https://mirror.example.org --device laptop \
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.1.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.2.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

@@ -47,7 +47,7 @@ jobs:
       - name: Publish using npm trusted publishing
         if: "!inputs.bootstrap && steps.package.outputs.published != 'true'"
         run: |
-          if [ "$(node -p 'require("./package.json").version')" = "0.1.0" ]; then
+          if ! npm view kitedock name >/dev/null 2>&1; then
             echo "::notice::Run this workflow with bootstrap checked for the first release."
             exit 0
           fi
