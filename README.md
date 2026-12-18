@@ -21,6 +21,10 @@ docker compose up -d
 docker compose ps
 ```
 
+两份 Compose 默认通过南京大学镜像站拉取 KiteDock，通过 DaoCloud 拉取 cloudflared 或 Caddy。镜像按上游多架构清单的 SHA-256 摘要固定，`latest` 标签变化不会自动升级。升级时请同步更新标签和摘要。
+
+若镜像站不可用，可将 [.env.example](.env.example) 末尾对应的官方源配置复制到 `.env` 并取消注释，再执行 `docker compose pull` 和 `docker compose up -d`。已有 `KITEDOCK_IMAGE` 等配置会覆盖默认地址，切回国内镜像站时请移除这些覆盖项。
+
 ## 独立服务器部署
 
 NAS 和云主机运行完全相同的镜像。独立服务器也可沿用上面的隧道方案。若希望通过公网直连，将域名的 A 或 AAAA 记录指向主机，准备 TCP 80 和 443 端口供 Caddy 使用。采用 [compose.direct.yaml](https://github.com/GaryChangCN/kitedock/blob/main/compose.direct.yaml) 和同一份配置模板，保留 GitHub 和 PUBLIC_ORIGIN 设置，省略 TUNNEL_TOKEN。不要同时启动两个入口或将 8080 直接暴露到公网。

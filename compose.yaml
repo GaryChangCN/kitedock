@@ -1,6 +1,6 @@
 services:
   relay:
-    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.3.1}
+    image: ${KITEDOCK_IMAGE:-ghcr.nju.edu.cn/garychangcn/kitedock:0.3.1@sha256:918074a39bd87e1267469ec59335e63471a7193bea30d63621fffa48f8d16c87}
     restart: unless-stopped
     init: true
     read_only: true
@@ -17,7 +17,7 @@ services:
       DEVICE_KEYS: ${DEVICE_KEYS:-}
       DEVICE_ACCESS: ${DEVICE_ACCESS:-}
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: ${CLOUDFLARED_IMAGE:-docker.m.daocloud.io/cloudflare/cloudflared:latest@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4}
     restart: unless-stopped
     depends_on: [relay]
     read_only: true
