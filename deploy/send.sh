@@ -36,12 +36,13 @@ case "$DEPLOY_TARGET" in
   *) echo "Configure DEPLOY_TARGET in the production environment (azure or ssh)" >&2; exit 1 ;;
 esac
 # A successful Run Command API response does not guarantee a successful script.
-if grep -q '^KITEDOCK_DEPLOYED' "$tmp/log"; then
+if grep -Eq '(^|[[:space:]])KITEDOCK_DEPLOYED([[:space:]]|$)' "$tmp/log"; then
   echo 'Relay image verified, login and unauthorized API checks passed.'
-elif grep -q '^KITEDOCK_ROLLED_BACK' "$tmp/log"; then
+elif grep -Eq '(^|[[:space:]])KITEDOCK_ROLLED_BACK([[:space:]]|$)' "$tmp/log"; then
   echo 'Update failed. Previous relay restored.' >&2
   exit 1
 else
+  grep -Eo 'KITEDOCK_STAGE_(BASELINE|PULL|UPDATE)|KITEDOCK_ROLLBACK_FAILED' "$tmp/log" | tail -1 || true
   echo 'Deployment not confirmed. Check the server before retrying.' >&2
   exit 1
 fi

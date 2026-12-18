@@ -12,7 +12,7 @@ cd "$dir"
 exec 9>.kitedock-deploy.lock
 flock -n 9 || { echo 'Deployment busy' >&2; exit 1; }
 unset KITEDOCK_IMAGE
-compose() { docker compose --env-file .env -f "$compose_file" "$@"; }
+compose() { docker compose --env-file .env -f "$compose_file" "$@" </dev/null; }
 
 # Probe inside the container so tunnel and direct deployments work alike.
 healthy() {
@@ -32,7 +32,7 @@ healthy() {
       }
       check("/", 200, "/auth/login");
       check("/api/devices", 401, "");
-    ' >/dev/null 2>&1; then return 0; fi
+    ' </dev/null >/dev/null 2>&1; then return 0; fi
     sleep 2
   done
   return 1
@@ -40,10 +40,12 @@ healthy() {
 compose config --quiet
 previous=$(compose ps -q relay)
 [[ -n $previous ]]
+echo KITEDOCK_STAGE_BASELINE
 old_id=$(docker inspect -f '{{.Image}}' "$previous")
 old_ref=$(docker inspect -f '{{.Config.Image}}' "$previous")
 healthy 2 || { echo 'Existing relay unhealthy' >&2; exit 1; }
 [[ $(docker image inspect -f '{{.Id}}' "$old_ref") == "$old_id" ]]
+echo KITEDOCK_STAGE_PULL
 docker pull "$image" >/dev/null
 wanted=$(docker image inspect -f '{{.Id}}' "$image")
 # Atomic replacement keeps unrelated settings, including credentials, on this host.
@@ -66,6 +68,7 @@ rollback() {
   cleanup
   exit 1
 }
+echo KITEDOCK_STAGE_UPDATE
 mv "$work/new" .env
 trap rollback EXIT
 compose config --quiet

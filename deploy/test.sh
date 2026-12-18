@@ -18,7 +18,7 @@ case "$1" in
     case "$6" in
       config) ;;
       ps) echo container ;;
-      exec) [[ ${BAD:-} != true || $(cat active) == old ]] ;;
+      exec) cat >/dev/null; [[ ${BAD:-} != true || $(cat active) == old ]] ;;
       up)
         if [[ ${KITEDOCK_IMAGE:-} == old ]]; then
           echo old >active
