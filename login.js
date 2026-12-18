@@ -94,12 +94,36 @@ export async function authorize(server, label, show, sleep = wait) {
   )
     throw Error();
   const deadline = Date.now() + Math.min(expires, 900) * 1000;
+  const interval = Math.max(5, Number(data.interval) || 5) * 1000;
   show(code, verificationPage(data.verification_uri));
   while (Date.now() < deadline) {
-    await sleep(Math.max(5, Number(data.interval) || 5) * 1000);
-    response = await post(server, "poll", {
-      Authorization: "Bearer " + handle,
-    });
+    await sleep(interval);
+    if (Date.now() >= deadline) break;
+    try {
+      response = await post(server, "poll", {
+        Authorization: "Bearer " + handle,
+      });
+    } catch (error) {
+      // Keep the original device grant while the user completes verification.
+      // Never retry certificate errors or start another authorization here.
+      if (
+        error.name === "TimeoutError" ||
+        [
+          "UND_ERR_CONNECT_TIMEOUT",
+          "UND_ERR_SOCKET",
+          "ECONNRESET",
+          "EAI_AGAIN",
+          "ETIMEDOUT",
+          "ENETUNREACH",
+        ].includes(error.cause?.code)
+      )
+        continue;
+      throw error;
+    }
+    if ([502, 503, 504, 522, 524].includes(response.status)) {
+      await response.body?.cancel();
+      continue;
+    }
     data = await response.json();
     if (response.status === 202) continue;
     if (response.status !== 200 || !valid(data))

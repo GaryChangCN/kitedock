@@ -265,6 +265,7 @@ function connect() {
   const path = "/mirror/" + target + "/" + mode;
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = (socket = new WebSocket(protocol + "//" + location.host + path));
+  if (mode === "dom") ws.binaryType = "arraybuffer";
   let premultiplied = false;
   ws.onmessage = async ({ data }) => {
     if (socket !== ws) return;
@@ -277,7 +278,11 @@ function connect() {
         if (!live || resized) fit();
         if (!live) status("实时");
         try {
-          if (packet.root) mirror = mirrorDOM(frame);
+          if (packet.root) {
+            mirror?.clear();
+            mirror = mirrorDOM(frame);
+            ws.send('{"type":"images","version":1}');
+          }
           mirror.apply(packet);
         } catch {
           ws.close(4012, "Unable to render DOM");
@@ -288,6 +293,10 @@ function connect() {
       ({ width, height, premultiplied } = packet);
       fit();
       if (live) $("#size").textContent = width + " × " + height;
+      return;
+    }
+    if (mode === "dom") {
+      mirror?.image(data);
       return;
     }
     try {

@@ -43,7 +43,7 @@ docker compose -f compose.direct.yaml up -d
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.4.1 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.5.0 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login --server https://mirror.example.org --device laptop
 kitedock status
@@ -72,6 +72,7 @@ kitedock start --apps dsh,codex
 ## 通道
 
 - DOM 流重建无脚本的文档，首次同步全量，后续有变化才发增量。支持滚动、悬停、光标和部分选区。点 T 暂停远程输入，在浏览器中选择文字。外部资源、Canvas、原生对话框和部分选区可能不完整。
+- 从 0.5.0 起，DOM 流支持已加载的 `<img>`，包括视口外的图片。桌面端将图片转成静态 WebP，通过 WebSocket 二进制帧发送，网页无需访问图片源站。同一连接按 SHA-256 去重，缓存命中只发 40 字节引用。缓存最多 256 项、16 MiB，断开或切换通道后清空。图片最长边限制为 2048 像素，单张编码后不超过 2 MiB。跨域图片仅尝试从当前页面已加载的资源中读取，源文件上限为 8 MiB。CSS 背景图、动图播放和无法读取的资源可切换到画面流查看。
 - 画面流发送完整 PNG 帧，带宽消耗更高。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
 - 两种通道都仅控制匹配的应用主窗口。切换应用之前请核对目标，避免在远程界面处理密码和其他敏感资料。
 
@@ -87,4 +88,4 @@ kitedock start --apps dsh,codex
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.4.1`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.5.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

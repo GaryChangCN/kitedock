@@ -17,6 +17,7 @@ const files = new Map(
     "style.css",
     "frame.html",
     "dom.js",
+    "images.js",
     "renderer.js",
     "login.html",
     "devices.html",
@@ -72,7 +73,7 @@ export function relay(env = process.env, identify, provider) {
     res.setHeader(
       "Content-Security-Policy",
       req.url === "/frame.html"
-        ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
+        ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
         : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src blob:; connect-src 'self' wss://" +
             config.host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",

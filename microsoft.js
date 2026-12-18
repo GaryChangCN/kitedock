@@ -17,14 +17,17 @@ export function microsoft(client, tenant = PERSONAL_TENANT) {
     tenant,
     base,
     issuer: root + tenant + "/v2.0",
-    keys: createRemoteJWKSet(new URL(authority + "/discovery/v2.0/keys"), {
-      timeoutDuration: 12000,
-    }),
+    signingKeys: createRemoteJWKSet(
+      new URL(authority + "/discovery/v2.0/keys"),
+      {
+        timeoutDuration: 12000,
+      },
+    ),
   };
 }
 
 export async function verifyIdentity(config, token, nonce) {
-  const { payload } = await jwtVerify(token, config.keys, {
+  const { payload } = await jwtVerify(token, config.signingKeys, {
     algorithms: ["RS256"],
     issuer: config.issuer,
     audience: config.client,

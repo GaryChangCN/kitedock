@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+import { headerSize, imageCache, maxBytes } from "./public/images.js";
+
 // Executed only in a dedicated CDP isolated world. No page JS, event handlers
 // or executable HTML cross the connection. The client never supplies code.
-function observeDocument() {
+function observeDocument(limit) {
   const ids = new WeakMap();
   let serial = 0;
   const skip =
@@ -14,6 +17,80 @@ function observeDocument() {
   const dirty = new Set(),
     scrolled = new Set();
   const mark = (e) => dirty.add(e.target);
+  const sources = new WeakMap();
+  const queue = new Map();
+  let revision = 0;
+  function imageChanged({ target }) {
+    if (!(target instanceof HTMLImageElement)) return;
+    sources.delete(target);
+    dirty.add(target);
+  }
+  document.addEventListener("load", imageChanged, true);
+  document.addEventListener("error", imageChanged, true);
+  function trackImage(img, key, packet) {
+    const src = img.complete && img.naturalWidth ? img.currentSrc : "";
+    if (sources.get(img) === src) return;
+    sources.set(img, src);
+    (packet.images ??= []).push([key, ++revision]);
+    if (src) queue.set(img, { key, revision });
+    else queue.delete(img);
+  }
+  // Always rasterize locally. Never forward original files, metadata, SVG
+  // markup or URLs. The base64 conversion is confined to the local CDP hop.
+  async function encode(source, width, height, edge = 2048) {
+    const scale = Math.min(1, edge / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas
+      .getContext("2d")
+      .drawImage(source, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/webp", 0.9),
+    );
+    if (!blob || blob.type !== "image/webp") return;
+    if (blob.size > limit) {
+      if (edge > 1024) return encode(source, width, height, 1024);
+      return;
+    }
+    const reader = new FileReader();
+    return new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function takeImage() {
+    for (const [img, job] of queue) {
+      queue.delete(img);
+      if (
+        !img.isConnected ||
+        ids.get(img) !== job.key ||
+        !img.complete ||
+        img.currentSrc !== sources.get(img)
+      )
+        continue;
+      try {
+        job.data = await encode(img, img.naturalWidth, img.naturalHeight);
+      } catch (e) {
+        if (e.name === "SecurityError" && img.currentSrc.length < 16384)
+          job.url = img.currentSrc;
+      }
+      return job;
+    }
+    return null;
+  }
+  async function rasterize(content) {
+    const raw = atob(content);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const bitmap = await createImageBitmap(new Blob([bytes]));
+    try {
+      return await encode(bitmap, bitmap.width, bitmap.height);
+    } finally {
+      bitmap.close();
+    }
+  }
   const scroll = (e) =>
     scrolled.add(e.target === document ? document.documentElement : e.target);
   document.addEventListener("scroll", scroll, true);
@@ -125,12 +202,17 @@ function observeDocument() {
       // A virtual list can detach elements and reuse the same objects later.
       for (const n of r.removedNodes)
         if (!n.isConnected && ids.has(n)) {
-          ids.delete(n);
+          function forget(node) {
+            ids.delete(node);
+            sources.delete(node);
+            queue.delete(node);
+          }
+          forget(n);
           const walk = document.createTreeWalker(
             n,
             NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
           );
-          while (walk.nextNode()) ids.delete(walk.currentNode);
+          while (walk.nextNode()) forget(walk.currentNode);
         }
     }
   });
@@ -200,6 +282,9 @@ function observeDocument() {
     closed = false;
   function close() {
     closed = true;
+    queue.clear();
+    document.removeEventListener("load", imageChanged, true);
+    document.removeEventListener("error", imageChanged, true);
     observer.disconnect();
     document.removeEventListener("scroll", scroll, true);
     document.removeEventListener("input", mark, true);
@@ -212,6 +297,8 @@ function observeDocument() {
   }
   return {
     close,
+    takeImage,
+    rasterize,
     read() {
       if (closed || !document.body) throw Error("Refresh document");
       clearTimeout(expiry);
@@ -240,6 +327,7 @@ function observeDocument() {
         sent.add(key);
         if (n.nodeType === 3) rows.push([key, "#", n.data]);
         else {
+          if (n instanceof HTMLImageElement) trackImage(n, key, packet);
           const children = [];
           for (const c of n.childNodes)
             if (included(c)) children.push(ids.has(c) ? id(c) : visit(c));
@@ -283,6 +371,7 @@ function observeDocument() {
 export function domStream(cdp, client, onSize) {
   let seq = -1,
     objectId,
+    frameId,
     timer,
     stopped = false;
   const pending = new Map();
@@ -308,12 +397,100 @@ export function domStream(cdp, client, onSize) {
     else task.resolve(result);
   }
   cdp.on("message", receive);
-  const invoke = (method) =>
+  const invoke = (method, ...args) =>
     rpc("Runtime.callFunctionOn", {
       objectId,
       functionDeclaration: method,
+      arguments: args.map((value) => ({ value })),
+      awaitPromise: true,
       returnByValue: true,
     });
+  const cache = imageCache();
+  let enabled = false,
+    queued = false,
+    busy = false,
+    pageEnabled = false;
+  function enableImages(raw, binary) {
+    if (binary || raw.length > 128) return;
+    let message;
+    try {
+      message = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (message?.type === "images" && message.version === 1) {
+      enabled = true;
+      client.off("message", enableImages);
+    }
+  }
+  client.on("message", enableImages);
+  async function cachedResource(url) {
+    // Cross-origin <img> can taint a canvas. Only consult Chromium's loaded
+    // image resources for this frame. Never fetch a URL on behalf of a peer.
+    if (!pageEnabled) {
+      await rpc("Page.enable", {});
+      if (stopped) return;
+      pageEnabled = true;
+    }
+    const { frameTree } = await rpc("Page.getResourceTree", {});
+    const resource = frameTree.resources.find(
+      (r) => r.type === "Image" && r.url === url && !r.failed && !r.canceled,
+    );
+    const maxSource = 8 * 1024 * 1024;
+    if (
+      stopped ||
+      frameTree.frame.id !== frameId ||
+      !resource ||
+      !(resource.contentSize > 0 && resource.contentSize <= maxSource)
+    )
+      return;
+    const { content, base64Encoded } = await rpc("Page.getResourceContent", {
+      frameId,
+      url,
+    });
+    if (
+      stopped ||
+      !base64Encoded ||
+      content.length > Math.ceil(maxSource / 3) * 4
+    )
+      return;
+    return (
+      await invoke("function(data){return this.rasterize(data)}", content)
+    ).result.value;
+  }
+  // Drain independently of DOM reads. A slow image must not block typing.
+  async function pump() {
+    if (busy || !enabled || !queued) return;
+    busy = true;
+    try {
+      while (!stopped && client.bufferedAmount < 512 * 1024) {
+        queued = false;
+        const job = (await invoke("function(){return this.takeImage()}")).result
+          .value;
+        if (stopped || !job) break;
+        queued = true;
+        const data = job.url ? await cachedResource(job.url) : job.data;
+        if (stopped || !data) continue;
+        const body = Buffer.from(data, "base64");
+        if (!body.length || body.length > maxBytes) continue;
+        const header = Buffer.alloc(headerSize);
+        header.writeUInt32BE(job.key);
+        header.writeUInt32BE(job.revision, 4);
+        const hash = createHash("sha256").update(body).digest();
+        hash.copy(header, 8);
+        const key = hash.toString("hex");
+        if (cache.get(key)) client.send(header);
+        else {
+          cache.put(key, body.length, true);
+          client.send(Buffer.concat([header, body]));
+        }
+      }
+    } catch {
+      // A resource can disappear between load and capture. Skip it.
+    } finally {
+      busy = false;
+    }
+  }
   async function tick() {
     try {
       if (stopped) return;
@@ -324,7 +501,9 @@ export function domStream(cdp, client, onSize) {
           const packet = result.value;
           onSize(packet.width, packet.height);
           client.send(JSON.stringify(packet));
+          if (packet.images) queued = true;
         }
+        pump();
       }
       timer = setTimeout(tick, 65);
     } catch {
@@ -335,14 +514,15 @@ export function domStream(cdp, client, onSize) {
     try {
       const { frameTree } = await rpc("Page.getFrameTree", {});
       if (stopped) return;
+      frameId = frameTree.frame.id;
       const { executionContextId } = await rpc("Page.createIsolatedWorld", {
-        frameId: frameTree.frame.id,
+        frameId,
         worldName: "MirrorDOM",
       });
       if (stopped) return;
       const { result } = await rpc("Runtime.evaluate", {
         contextId: executionContextId,
-        expression: "(" + observeDocument.toString() + ")()",
+        expression: "(" + observeDocument.toString() + ")(" + maxBytes + ")",
       });
       objectId = result.objectId;
       if (!objectId) throw Error("Missing document");
@@ -355,6 +535,8 @@ export function domStream(cdp, client, onSize) {
   return () => {
     stopped = true;
     clearTimeout(timer);
+    client.off("message", enableImages);
+    cache.clear();
     cdp.off("message", receive);
     if (cdp.readyState === 1 && objectId)
       cdp.send(

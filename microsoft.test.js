@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPair, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import {
   microsoft,
   verifyIdentity,
@@ -15,7 +15,7 @@ const oid = "00000000-0000-0000-abcd-abcdef012345";
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const config = {
   ...microsoft(client),
-  keys: publicKey,
+  signingKeys: publicKey,
   origin: "https://example.org",
   secret: "fixture",
 };
@@ -36,6 +36,36 @@ const sign = (patch = {}, key = privateKey) =>
   })
     .setProtectedHeader({ alg: "RS256" })
     .sign(key);
+
+test("relay settings preserve Microsoft signing keys alongside static device keys", async (t) => {
+  const c = settings({
+    PUBLIC_ORIGIN: config.origin,
+    MICROSOFT_CLIENT_ID: client,
+    MICROSOFT_CLIENT_SECRET: "fixture",
+    MICROSOFT_ALLOWED_IDS: oid,
+    DEVICE_KEYS: "pc:" + "a".repeat(43),
+  });
+  const id_token = await sign();
+  const jwk = await exportJWK(publicKey);
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (opts.method === "POST") return Response.json({ id_token });
+    assert.equal(
+      String(url),
+      "https://login.microsoftonline.com/consumers/discovery/v2.0/keys",
+    );
+    return Response.json({ keys: [jwk] });
+  });
+  const web = await identifyMicrosoft(c, "code", "verifier", "login123");
+  const device = await deviceProvider.profile(c, id_token);
+  assert.equal(web.id, oid);
+  assert.deepEqual(device, web);
+  assert.equal(c.keys.get("pc"), "a".repeat(43));
+  await assert.rejects(identifyMicrosoft(c, "code", "verifier", "different"));
+  const other = await generateKeyPair("RS256");
+  await assert.rejects(
+    deviceProvider.profile(c, await sign({}, other.privateKey)),
+  );
+});
 
 test("Microsoft ID tokens require valid signature, audience, tenant, validity and web nonce", async () => {
   const token = await sign();

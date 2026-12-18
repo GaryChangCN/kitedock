@@ -1,3 +1,5 @@
+import { headerSize, imageCache, maxBytes } from "./images.js";
+
 // Build inert nodes in an isolated, script-free frame. Do not parse remote markup.
 export function mirrorDOM(frame) {
   const doc = frame.contentDocument;
@@ -24,6 +26,51 @@ export function mirrorDOM(frame) {
   const surface = frame.parentElement;
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
+  const images = imageCache();
+  const revisions = new Map();
+  const urls = new Map();
+  function release(key) {
+    if (urls.has(key)) {
+      URL.revokeObjectURL(urls.get(key));
+      urls.delete(key);
+      nodes.get(key)?.removeAttribute("src");
+    }
+    revisions.delete(key);
+  }
+  function image(buffer) {
+    if (
+      buffer.byteLength < headerSize ||
+      buffer.byteLength > headerSize + maxBytes
+    )
+      return;
+    const header = new DataView(buffer);
+    const key = header.getUint32(0);
+    const hash = new Uint8Array(buffer, 8, 32).join(".");
+    let blob = images.get(hash);
+    if (!blob && buffer.byteLength > headerSize) {
+      const bytes = new Uint8Array(buffer, headerSize);
+      if (
+        bytes.length < 12 ||
+        header.getUint32(headerSize) !== 0x52494646 ||
+        header.getUint32(headerSize + 8) !== 0x57454250
+      )
+        return;
+      blob = new Blob([bytes], { type: "image/webp" });
+      images.put(hash, bytes.length, blob);
+    }
+    // Even stale responses must update the ordered cache above.
+    const img = nodes.get(key);
+    if (
+      !blob ||
+      img?.localName !== "img" ||
+      revisions.get(key) !== header.getUint32(4)
+    )
+      return;
+    release(key);
+    const url = URL.createObjectURL(blob);
+    urls.set(key, url);
+    img.src = url;
+  }
   const marker = "data-mirror-hover";
   const highlight = "mirror-remote-selection";
   let hovered = new Set(),
@@ -90,6 +137,7 @@ export function mirrorDOM(frame) {
   const svg = "http://www.w3.org/2000/svg";
   function attributes(el, list) {
     const names = new Set(list.map(([name]) => name));
+    if (el.localName === "img") names.add("src");
     for (const a of [...el.attributes])
       if (a.name !== marker && !names.has(a.name)) el.removeAttribute(a.name);
     for (const [key, value] of list) {
@@ -163,7 +211,15 @@ export function mirrorDOM(frame) {
       }
     }
     if (orphaned.size)
-      for (const [key, n] of nodes) if (!n.isConnected) nodes.delete(key);
+      for (const [key, n] of nodes)
+        if (!n.isConnected) {
+          release(key);
+          nodes.delete(key);
+        }
+    for (const [key, revision] of p.images || []) {
+      release(key);
+      if (nodes.has(key)) revisions.set(key, revision);
+    }
     for (const [key, x, y] of p.offsets) nodes.get(key)?.scrollTo(x, y);
     if (p.hover) latestHover = p.hover;
     latestRange = p.selection;
@@ -173,6 +229,7 @@ export function mirrorDOM(frame) {
   }
   return {
     apply,
+    image,
     select,
     clear() {
       latestRange = latestHover = null;
@@ -180,6 +237,9 @@ export function mirrorDOM(frame) {
       paintSelection();
       caret.hidden = true;
       guards.abort();
+      for (const key of urls.keys()) release(key);
+      images.clear();
+      revisions.clear();
       doc.body.replaceChildren();
       attributes(doc.documentElement, []);
       attributes(doc.body, []);

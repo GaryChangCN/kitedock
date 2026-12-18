@@ -9,6 +9,7 @@ const assets = new Map(
     ["/", "index.html", "text/html"],
     ["/renderer.js", "renderer.js", "text/javascript"],
     ["/dom.js", "dom.js", "text/javascript"],
+    ["/images.js", "images.js", "text/javascript"],
     ["/frame.html", "frame.html", "text/html"],
     ["/app.js", "app.js", "text/javascript"],
     ["/style.css", "style.css", "text/css"],
@@ -45,7 +46,7 @@ const server = http.createServer((req, res) => {
       "Cache-Control": "no-store",
       "Content-Security-Policy":
         req.url === "/frame.html"
-          ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
+          ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
           : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src blob:; connect-src 'self' ws://" +
             host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",

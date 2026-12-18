@@ -6,6 +6,7 @@ import http from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { relay } from "./relay.js";
 import { start } from "./client.js";
+import { headerSize, imageCache, maxBytes } from "./public/images.js";
 import { random, digest } from "./auth.js";
 
 const key = random(),
@@ -194,27 +195,67 @@ test(
   },
 );
 
+test("image cache evicts by bytes and recent use, and clears between sessions", () => {
+  const cache = imageCache();
+  for (let i = 0; i < 8; i++) cache.put(i, maxBytes, true);
+  assert.ok(cache.get(0));
+  cache.put(8, 1, true);
+  assert.equal(cache.get(1), undefined);
+  assert.ok(cache.get(0));
+  cache.clear();
+  assert.equal(cache.get(0), undefined);
+  for (let i = 0; i <= 256; i++) cache.put(i, 1, true);
+  assert.equal(cache.get(0), undefined);
+});
+
 test(
-  "real CLI transport forwards frames and DOM, blocks raw methods",
+  "real CLI transport forwards frames, DOM and deduplicated images, blocks raw methods",
   { timeout: 8500 },
   async (t) => {
     // Bind the test origin to an ephemeral loopback listener.
     const app = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await once(app, "listening");
     const methods = [];
+    const picture = Buffer.from("RIFF....WEBPsample");
+    const jobs = [
+      { key: 2, revision: 1, url: "https://example.invalid/not-loaded" },
+      { key: 3, revision: 2, data: picture.toString("base64") },
+      { key: 4, revision: 3, data: picture.toString("base64") },
+      { key: 5, revision: 4, data: Buffer.from("changed").toString("base64") },
+    ];
+    const images = jobs.map(({ key, revision }) => [key, revision]);
     app.on("connection", (ws) => {
       let first = true;
       ws.on("message", (raw) => {
-        const { id, method } = JSON.parse(raw);
+        const { id, method, params } = JSON.parse(raw);
         methods.push(method);
+        if (params.functionDeclaration?.includes("takeImage")) {
+          ws.send(
+            JSON.stringify({
+              id,
+              result: { result: { value: jobs.shift() || null } },
+            }),
+          );
+          return;
+        }
         const results = {
+          "Page.getResourceTree": {
+            frameTree: { frame: { id: "frame" }, resources: [] },
+          },
           "Page.getFrameTree": { frameTree: { frame: { id: "frame" } } },
           "Page.createIsolatedWorld": { executionContextId: 1 },
           "Runtime.evaluate": { result: { objectId: "observer" } },
           "Runtime.callFunctionOn": {
             result: {
               value: first
-                ? { type: "dom", root: 1, width: 10, height: 10, rows: [] }
+                ? {
+                    type: "dom",
+                    root: 1,
+                    width: 10,
+                    height: 10,
+                    rows: [],
+                    images,
+                  }
                 : null,
             },
           },
@@ -275,7 +316,30 @@ test(
     const dom = connect("dom");
     const patch = once(dom, "message");
     assert.equal((await replaced)[0], 4001);
-    assert.equal(JSON.parse((await patch)[0]).type, "dom");
+    const root = JSON.parse((await patch)[0]);
+    assert.equal(root.type, "dom");
+    assert.deepEqual(root.images, images);
+    const packets = [];
+    dom.on("message", (data, binary) => {
+      if (binary) packets.push(data);
+    });
+    await wait(150);
+    assert.equal(jobs.length, 4, "older viewers do not receive images");
+    dom.send('{"type":"images","version":1}');
+    for (let i = 0; i < 100 && packets.length < 3; i++) await wait(10);
+    assert.equal(packets.length, 3);
+    assert.ok(!methods.includes("Page.getResourceContent"));
+    assert.deepEqual(
+      packets.map((b) => [b.readUInt32BE(), b.readUInt32BE(4)]),
+      images.slice(1),
+    );
+    assert.deepEqual(packets[0].subarray(headerSize), picture);
+    assert.equal(packets[1].length, headerSize);
+    assert.deepEqual(
+      packets[1].subarray(8),
+      packets[0].subarray(8, headerSize),
+    );
+    assert.equal(packets[2].subarray(headerSize).toString(), "changed");
     const ended = once(dom, "close");
     stop();
     await ended;
@@ -403,6 +467,45 @@ import { settings } from "./auth.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+test("a temporary connection failure does not abandon an active Microsoft pairing", async (t) => {
+  let begins = 0,
+    polls = 0;
+  const handle = random();
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.endsWith("/begin")) {
+      begins++;
+      return Response.json({
+        provider: "microsoft",
+        handle,
+        code: "ABCD1234",
+        expires: 90,
+      });
+    }
+    assert.ok(url.endsWith("/poll"));
+    assert.equal(options.headers.Authorization, "Bearer " + handle);
+    if (++polls === 1)
+      throw new TypeError("fetch failed", {
+        cause: { code: "UND_ERR_CONNECT_TIMEOUT" },
+      });
+    if (polls === 2) return new Response("Bad Gateway", { status: 502 });
+    return Response.json({
+      id: "kd_" + "a".repeat(32),
+      key: random(),
+      login: alice,
+      label: "studio",
+    });
+  });
+  const profile = await authorize(
+    origin,
+    "studio",
+    () => {},
+    async () => {},
+  );
+  assert.equal(profile.login, alice);
+  assert.equal(begins, 1);
+  assert.equal(polls, 3);
+});
 
 function fakeMicrosoft() {
   let now = 0,
