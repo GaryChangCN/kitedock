@@ -397,7 +397,7 @@ test("Microsoft refuses invalid IDs, clients and broad tenants", () => {
   assert.throws(() => relay({ ...env, MICROSOFT_CLIENT_ID: "unknown" }));
 });
 
-import { authorize } from "./login.js";
+import { authorize, verificationPage } from "./login.js";
 import { pairing } from "./pairing.js";
 import { settings } from "./auth.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -413,7 +413,8 @@ function fakeMicrosoft() {
       now += ms;
     },
     begin: async () => ({
-      user_code: "ABCD12345",
+      user_code: "ABCD1234",
+      verification_uri: "https://www.microsoft.com/link",
       device_code: "private",
       expires_in: 900,
       interval: 5,
@@ -444,7 +445,10 @@ test(
     const d = await authorize(
       url,
       "studio",
-      (code) => assert.equal(code, "ABCD12345"),
+      (code, link) => {
+        assert.equal(code, "ABCD1234");
+        assert.equal(link, "https://www.microsoft.com/link");
+      },
       provider.sleep,
     );
     assert.equal(provider.now(), 25000);
@@ -560,4 +564,23 @@ test("empty allowlist only shows the signed-in object ID, never a session", asyn
   assert.ok(result.text.includes(alice));
   assert.equal(result.headers["set-cookie"], undefined);
   assert.equal((await request("/api/devices", cookie)).status, 401);
+});
+
+test("CLI accepts only Microsoft verification links for personal or organizational accounts", () => {
+  assert.equal(verificationPage(undefined), "https://www.microsoft.com/link");
+  for (const link of [
+    "https://www.microsoft.com/link",
+    "https://microsoft.com/devicelogin",
+    "https://www.microsoft.com/devicelogin/",
+  ])
+    assert.equal(verificationPage(link), link);
+  for (const link of [
+    null,
+    "https://www.microsoft.com.example.org/link",
+    "http://microsoft.com/link",
+    "https://microsoft.com/link?x=y",
+    "https://microsoft.com@evil.example/link",
+    "file:///tmp/link",
+  ])
+    assert.throws(() => verificationPage(link));
 });

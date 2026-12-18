@@ -69,6 +69,7 @@ export function pairing(config, provider = deviceProvider) {
         200,
         {
           provider: "microsoft",
+          verification_uri: response.verification_uri,
           handle,
           code: user_code,
           interval,

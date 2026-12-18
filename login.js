@@ -64,6 +64,18 @@ const fail = (reason) => {
   console.error(reason);
   process.exitCode = 1;
 };
+// Never open arbitrary URLs supplied by a relay. Personal and work accounts
+// can receive different instructions from Microsoft for the same grant type.
+export function verificationPage(uri) {
+  if (uri === undefined) return "https://www.microsoft.com/link"; // v0.4.0 consumer relay
+  if (
+    typeof uri !== "string" ||
+    !/^https:\/\/(?:www\.)?microsoft\.com\/(?:link|devicelogin)\/?$/i.test(uri)
+  )
+    throw Error("Unsupported Microsoft verification page");
+  return uri;
+}
+
 export async function authorize(server, label, show, sleep = wait) {
   let response = await post(server, "begin", { "X-KiteDock-Label": label });
   let data = await response.json();
@@ -82,7 +94,7 @@ export async function authorize(server, label, show, sleep = wait) {
   )
     throw Error();
   const deadline = Date.now() + Math.min(expires, 900) * 1000;
-  show(code);
+  show(code, verificationPage(data.verification_uri));
   while (Date.now() < deadline) {
     await sleep(Math.max(5, Number(data.interval) || 5) * 1000);
     response = await post(server, "poll", {
@@ -116,8 +128,7 @@ export async function login(v) {
   mkdirSync(directory, { mode: 0o700, recursive: true });
   if (process.platform !== "win32" && statSync(directory).mode & 0o077)
     return fail("Restrict ~/.kitedock to its owner (chmod 700).");
-  const d = await authorize(server, label, (code) => {
-    const link = "https://microsoft.com/devicelogin";
+  const d = await authorize(server, label, (code, link) => {
     console.log(
       "Pairing " +
         label +

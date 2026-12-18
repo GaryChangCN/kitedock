@@ -43,13 +43,13 @@ docker compose -f compose.direct.yaml up -d
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.4.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.4.1 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login --server https://mirror.example.org --device laptop
 kitedock status
 ```
 
-首次登录时，终端显示一次性验证码。在 [Microsoft 设备验证页](https://microsoft.com/devicelogin) 输入该码，核对 OAuth 应用的所有者和当前 Microsoft 账号。只确认自己发起的请求，不要把验证码发送给他人。macOS 自动打开浏览器，可加 `--no-open` 改为手动打开。可省略 `--device` 使用随机别名。同一账号下使用不同的设备名。
+首次登录时，终端显示一次性验证码。按终端显示的地址，在 [Microsoft 个人账号验证页](https://www.microsoft.com/link) 或 [组织账号验证页](https://microsoft.com/devicelogin) 输入该码，核对 OAuth 应用的所有者和当前 Microsoft 账号。只确认自己发起的请求，不要把验证码发送给他人。macOS 自动打开浏览器，可加 `--no-open` 改为手动打开。可省略 `--device` 使用随机别名。同一账号下使用不同的设备名。
 
 NAS 验证 Microsoft ID 令牌的签名、签发方、受众、有效期和租户，使用 [对象 ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference) 匹配白名单。邮箱和显示名称不会授予访问权限。设备归属按租户和对象 ID 隔离，允许不同账号使用相同设备名。服务器仅持久化设备凭据摘要和归属。
 
@@ -87,4 +87,4 @@ kitedock start --apps dsh,codex
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.4.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.4.1`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
