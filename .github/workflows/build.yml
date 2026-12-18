@@ -77,8 +77,8 @@ jobs:
           image="ghcr.io/${REPOSITORY,,}:sha-$GITHUB_SHA"
           docker run -d --name smoke --mount type=volume,destination=/data --read-only --cap-drop ALL \
             -p 127.0.0.1:8181:8080 -e PUBLIC_ORIGIN=https://example.org \
-            -e GITHUB_CLIENT_ID=test -e GITHUB_CLIENT_SECRET=test \
-            -e GITHUB_ALLOWED_USERS=example "$image"
+            -e MICROSOFT_CLIENT_ID=dddddddd-dddd-4ddd-dddd-dddddddddddd -e MICROSOFT_CLIENT_SECRET=test \
+            -e MICROSOFT_ALLOWED_IDS=aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa "$image"
           trap 'docker logs smoke && docker rm -vf smoke' EXIT
           curl -fsS --retry 8 --retry-all-errors -H 'Host: example.org' http://127.0.0.1:8181/ | grep -q /auth/login
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' http://127.0.0.1:8181/api/devices)" = 401

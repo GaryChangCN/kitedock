@@ -97,11 +97,11 @@ async function init() {
   const response = await fetch("/api/devices");
   if (response.status === 401) return location.replace("/");
   if (!response.ok) throw Error("Relay unavailable");
-  $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "github";
+  $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "microsoft";
   $("#manage").hidden = $("#logout").hidden;
   const user = response.headers.get("X-KiteDock-User");
   if (user) {
-    $("#logout").title = "退出 GitHub 账号 " + user;
+    $("#logout").title = "退出 Microsoft 账号 " + user;
     $("#logout").setAttribute("aria-label", $("#logout").title);
   }
   devices = await response.json();

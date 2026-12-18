@@ -1,3 +1,4 @@
+import { microsoft, identifyMicrosoft, uuid, scope } from "./microsoft.js";
 import { createHash, randomBytes } from "node:crypto";
 
 export const random = () => randomBytes(32).toString("base64url");
@@ -28,21 +29,17 @@ export function settings(env) {
     throw Error(
       "Set PUBLIC_ORIGIN to a canonical https origin without a trailing slash",
     );
-  const names = env.GITHUB_ALLOWED_USERS?.trim();
-  const ids = env.GITHUB_ALLOWED_IDS?.trim();
-  if (!!names === !!ids) throw Error("Configure exactly one GitHub allowlist");
-  const normalize = (value) =>
-    names ? value.trim().replace(/^@/, "").toLowerCase() : value.trim();
-  const owners = new Set((names || ids).split(",").map(normalize));
-  const pattern = names
-    ? /^[a-z0-9](?:[a-z0-9_-]{0,37}[a-z0-9])?$/
-    : /^[1-9]\d{0,19}$/;
-  if (
-    ![...owners].every((value) => pattern.test(value)) ||
-    !env.GITHUB_CLIENT_ID?.trim() ||
-    !env.GITHUB_CLIENT_SECRET?.trim()
-  )
-    throw Error("Invalid GitHub OAuth credentials or allowlist");
+  const normalize = (v) => v.trim().toLowerCase();
+  const oidc = microsoft(
+    normalize(env.MICROSOFT_CLIENT_ID || ""),
+    normalize(env.MICROSOFT_TENANT_ID || "") || undefined,
+  );
+  const secret = env.MICROSOFT_CLIENT_SECRET?.trim();
+  if (!secret) throw Error("Set MICROSOFT_CLIENT_SECRET");
+  const ids = env.MICROSOFT_ALLOWED_IDS?.trim();
+  const owners = new Set(ids ? ids.split(",").map(normalize) : []);
+  if (![...owners].every((id) => uuid.test(id)))
+    throw Error("Use Microsoft object IDs in MICROSOFT_ALLOWED_IDS");
   const keys = new Map();
   if (!env.KITEDOCK_DB && !env.DEVICE_KEYS)
     throw Error("Set KITEDOCK_DB for persistent device registration");
@@ -64,70 +61,31 @@ export function settings(env) {
         throw Error("Assign every device once in DEVICE_ACCESS");
       const ids = users.split("+").map(normalize);
       if (!ids.every((user) => owners.has(user)))
-        throw Error("DEVICE_ACCESS must reference allowed GitHub accounts");
+        throw Error("DEVICE_ACCESS must reference allowed Microsoft accounts");
       access.set(id, new Set(ids));
     }
     if (access.size !== keys.size)
       throw Error("Missing device assignment in DEVICE_ACCESS");
   }
   return {
-    // Only the authenticated GitHub response determines the identity.
+    ...oidc,
+    secret,
     database: env.KITEDOCK_DB || ":memory:",
     identity(profile) {
-      if (
-        !Number.isSafeInteger(profile?.id) ||
-        profile.id <= 0 ||
-        typeof profile.login !== "string" ||
-        !/^[a-zA-Z0-9_-]{1,39}$/.test(profile.login)
-      )
-        return;
-      return names ? profile.login.toLowerCase() : String(profile.id);
+      return typeof profile?.id === "string" && uuid.test(profile.id)
+        ? profile.id
+        : undefined;
     },
+    account: (id) => "ms:" + oidc.tenant + ":" + id,
     access,
     origin,
     host: new URL(origin).host,
     owners,
     keys,
-    client: env.GITHUB_CLIENT_ID,
-    secret: env.GITHUB_CLIENT_SECRET,
   };
 }
 
-async function github(config, code, verifier) {
-  const response = await fetch("https://github.com/login/oauth/access_token", {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-    headers: { Accept: "application/json" },
-    body: new URLSearchParams({
-      client_id: config.client,
-      client_secret: config.secret,
-      code,
-      redirect_uri: config.origin + "/auth/callback",
-      code_verifier: verifier,
-    }),
-  });
-  if (!response.ok) throw Error();
-  const { access_token } = await response.json();
-  if (!access_token) throw Error();
-  return githubUser(access_token);
-}
-
-export async function githubUser(access_token) {
-  const user = await fetch("https://api.github.com/user", {
-    headers: {
-      Authorization: "Bearer " + access_token,
-      "User-Agent": "kitedock",
-    },
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!user.ok) throw Error();
-  const { id, login } = await user.json();
-  return { id, login };
-}
-
-export function auth(config, identify = github) {
+export function auth(config, identify = identifyMicrosoft) {
   const states = new Map(),
     sessions = new Map();
   const find = (req) => sessions.get(read(req, sessionName));
@@ -157,18 +115,27 @@ export function auth(config, identify = github) {
       if (states.size >= 1024) return res.writeHead(429).end();
       const state = random(),
         verifier = random(),
+        nonce = random(),
         binding = random();
-      states.set(state, { binding, verifier, expires: Date.now() + 300000 });
+      states.set(state, {
+        binding,
+        verifier,
+        nonce,
+        expires: Date.now() + 300000,
+      });
       const params = new URLSearchParams({
         client_id: config.client,
         redirect_uri: config.origin + "/auth/callback",
-        scope: "",
+        scope,
+        nonce,
+        response_type: "code",
+        response_mode: "query",
         state,
         code_challenge: digest(verifier),
         code_challenge_method: "S256",
       });
       return redirect(
-        "https://github.com/login/oauth/authorize?" + params,
+        config.base + "authorize?" + params,
         cookie(stateName, binding, 300),
       );
     }
@@ -187,19 +154,37 @@ export function auth(config, identify = github) {
     states.delete(state);
     let owner, profile;
     try {
-      profile = await identify(config, code, saved.verifier);
+      profile = await identify(config, code, saved.verifier, saved.nonce);
       owner = config.identity(profile);
-    } catch {
+    } catch (error) {
+      if (
+        ["TimeoutError", "AbortError"].includes(error.name) ||
+        error.cause?.code
+      ) {
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        return res
+          .writeHead(502)
+          .end("暂时无法连接 Microsoft 登录服务。请检查服务器网络后重新登录。");
+      }
       return deny();
     }
-    if (!config.owners.has(owner)) return deny();
+    if (!owner) return deny();
+    if (!config.owners.has(owner)) {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return res
+        .writeHead(403)
+        .end(
+          "该 Microsoft 账号尚未获准。请让管理员将你的对象 ID 加入 MICROSOFT_ALLOWED_IDS。\n\n" +
+            owner,
+        );
+    }
     revoke(read(req, sessionName));
     const id = random();
     if (sessions.size >= 128) revoke(sessions.keys().next().value);
     sessions.set(id, {
       owner,
-      account: String(profile.id),
-      login: profile.login,
+      account: config.account(owner),
+      login: owner,
       expires: Date.now() + 8 * 3600000,
       sockets: new Set(),
     });

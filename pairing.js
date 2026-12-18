@@ -1,33 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
-import { digest, random, githubUser } from "./auth.js";
+import { digest, random } from "./auth.js";
 
-async function post(path, fields) {
-  const res = await fetch("https://github.com/login/" + path, {
-    method: "POST",
-    headers: { Accept: "application/json" },
-    body: new URLSearchParams(fields),
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) throw Error("GitHub unavailable");
-  return res.json();
-}
-export const provider = {
-  begin: (client_id) => post("device/code", { client_id, scope: "" }),
-  poll: (client_id, device_code) =>
-    post("oauth/access_token", {
-      client_id,
-      device_code,
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-    }),
-  profile: githubUser,
-  now: Date.now,
-};
+import { deviceProvider } from "./microsoft.js";
 
-// The CLI holds a random request handle. The GitHub device code stays here.
+// The CLI holds a random request handle. The Microsoft device code stays here.
 // Only a hash of each long-lived, device-specific credential goes to disk.
-export function pairing(config, github = provider) {
+export function pairing(config, provider = deviceProvider) {
   const db = new DatabaseSync(config.database);
   db.exec(`CREATE TABLE IF NOT EXISTS devices(
     id TEXT PRIMARY KEY, label TEXT NOT NULL, account TEXT NOT NULL,
@@ -46,7 +25,7 @@ export function pairing(config, github = provider) {
     limits = new Map();
   let inFlight = 0;
   function sweep() {
-    const now = github.now();
+    const now = provider.now();
     for (const [key, row] of pending)
       if (row.expires <= now) pending.delete(key);
     for (const [key, row] of limits) if (row.expires <= now) limits.delete(key);
@@ -55,7 +34,10 @@ export function pairing(config, github = provider) {
     sweep();
     if (typeof label !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(label))
       return [400, { error: "invalid_label" }];
-    const limit = limits.get(ip) || { count: 0, expires: github.now() + 60000 };
+    const limit = limits.get(ip) || {
+      count: 0,
+      expires: provider.now() + 60000,
+    };
     if (
       limit.count >= 5 ||
       inFlight >= 10 ||
@@ -67,10 +49,10 @@ export function pairing(config, github = provider) {
     limits.set(ip, limit);
     inFlight++;
     try {
-      const response = await github.begin(config.client);
+      const response = await provider.begin(config);
       const { user_code, device_code, expires_in } = response;
-      if (response.error === "device_flow_disabled")
-        return [409, { error: response.error }];
+      if (["unauthorized_client", "invalid_client"].includes(response.error))
+        return [409, { error: "device_flow_disabled" }];
       if (!device_code || !user_code || !Number.isFinite(expires_in))
         throw Error();
       const interval = Math.max(5, Number(response.interval) || 5);
@@ -80,10 +62,19 @@ export function pairing(config, github = provider) {
         code: device_code,
         label,
         interval,
-        next: github.now() + interval * 1000,
-        expires: github.now() + ttl * 1000,
+        next: provider.now() + interval * 1000,
+        expires: provider.now() + ttl * 1000,
       });
-      return [200, { handle, code: user_code, interval, expires: ttl }];
+      return [
+        200,
+        {
+          provider: "microsoft",
+          handle,
+          code: user_code,
+          interval,
+          expires: ttl,
+        },
+      ];
     } finally {
       inFlight--;
     }
@@ -91,24 +82,28 @@ export function pairing(config, github = provider) {
   async function poll(handle) {
     const key = digest(handle);
     const row = pending.get(key);
-    if (!row || row.expires <= github.now()) return [410, { error: "expired" }];
-    if (row.busy || row.next > github.now())
+    if (!row || row.expires <= provider.now())
+      return [410, { error: "expired" }];
+    if (row.busy || row.next > provider.now())
       return [202, { interval: row.interval }];
     row.busy = true;
     try {
-      const result = await github.poll(config.client, row.code);
+      const result = await provider.poll(config, row.code);
       if (["authorization_pending", "slow_down"].includes(result.error)) {
         if (result.error === "slow_down") row.interval += 5;
-        row.next = github.now() + row.interval * 1000;
+        row.next = provider.now() + row.interval * 1000;
         return [202, { interval: row.interval }];
       }
       pending.delete(key);
-      if (!result.access_token) return [403, { error: "denied" }];
-      const profile = await github.profile(result.access_token);
+      if (["invalid_client", "unauthorized_client"].includes(result.error))
+        return [409, { error: "device_flow_disabled" }];
+      if (result.error === "expired_token") return [410, { error: "expired" }];
+      if (!result.id_token) return [403, { error: "denied" }];
+      const profile = await provider.profile(config, result.id_token);
       const owner = config.identity(profile);
-      if (!owner || !config.owners.has(owner) || row.expires <= github.now())
+      if (!owner || !config.owners.has(owner) || row.expires <= provider.now())
         return [403, { error: "denied" }];
-      const account = String(profile.id);
+      const account = config.account(owner);
       if (
         db
           .prepare("SELECT 1 FROM devices WHERE account=? AND label=?")
@@ -119,16 +114,21 @@ export function pairing(config, github = provider) {
         token = random();
       if (config.keys.has(id)) throw Error();
       insert.run(id, row.label, account, owner, digest(token));
-      return [200, { id, key: token, login: profile.login, label: row.label }];
+      return [200, { id, key: token, login: owner, label: row.label }];
     } finally {
       row.busy = false;
-      row.next = github.now() + row.interval * 1000;
+      row.next = provider.now() + row.interval * 1000;
     }
   }
   function get(id) {
     if (typeof id !== "string" || !/^kd_[a-f0-9]{32}$/.test(id)) return;
     const d = find.get(id);
-    if (d && config.owners.has(d.owner)) return d;
+    if (
+      d &&
+      d.account === config.account(d.owner) &&
+      config.owners.has(d.owner)
+    )
+      return d;
   }
   return {
     begin,

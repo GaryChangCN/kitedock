@@ -1,4 +1,4 @@
-# The only runtime dependency is pure JavaScript. No native build or QEMU needed.
+# Runtime dependencies are pure JavaScript. No native build or QEMU needed.
 FROM --platform=$BUILDPLATFORM node:24-alpine AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -9,7 +9,7 @@ ENV NODE_ENV=production KITEDOCK_DB=/data/kitedock/devices.sqlite
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies --chown=1000:1000 /data /data
-COPY package.json auth.js relay.js pairing.js ./
+COPY package.json auth.js microsoft.js relay.js pairing.js ./
 COPY public/ ./public/
 USER node
 EXPOSE 8080

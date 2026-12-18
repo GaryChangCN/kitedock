@@ -8,3 +8,4 @@
 !public/*.js
 !public/style.css
 !pairing.js
+!microsoft.js

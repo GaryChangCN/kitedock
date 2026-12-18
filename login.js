@@ -46,16 +46,17 @@ async function post(server, path, headers) {
     method: "POST",
     headers,
     redirect: "error",
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(35000),
   });
 }
 const errors = {
   invalid_label:
     "Use letters, numbers, _ or - for the device name (1–40 characters).",
-  denied: "GitHub denied access or this account is not on the allowlist.",
+  denied: "Microsoft denied access or this account is not on the allowlist.",
   label_taken:
     "Device name already in use. Remove the old device in the web UI or choose another name.",
-  device_flow_disabled: "Enable Device Flow in this server’s GitHub OAuth app.",
+  device_flow_disabled:
+    "Enable public client flows in the Microsoft app registration.",
   rate_limit: "Too many login requests. Wait a minute and try again.",
   expired: "Sign-in expired. Run kitedock login again.",
 };
@@ -67,11 +68,16 @@ export async function authorize(server, label, show, sleep = wait) {
   let response = await post(server, "begin", { "X-KiteDock-Label": label });
   let data = await response.json();
   if (!response.ok)
-    return fail(errors[data.error] || "Cannot start GitHub login.");
+    return fail(errors[data.error] || "Cannot start Microsoft login.");
+  if (data.provider !== "microsoft")
+    return fail(
+      "This server does not support Microsoft login. Update KiteDock on the server first.",
+    );
   const { handle, code, expires } = data;
   if (
     !/^[\w-]{43}$/.test(handle) ||
-    !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) ||
+    typeof code !== "string" ||
+    !/^[A-Z0-9-]{6,16}$/.test(code) ||
     !Number.isFinite(expires)
   )
     throw Error();
@@ -90,6 +96,7 @@ export async function authorize(server, label, show, sleep = wait) {
       );
     return {
       server,
+      provider: "microsoft",
       id: data.id,
       label: data.label,
       key: data.key,
@@ -110,7 +117,7 @@ export async function login(v) {
   if (process.platform !== "win32" && statSync(directory).mode & 0o077)
     return fail("Restrict ~/.kitedock to its owner (chmod 700).");
   const d = await authorize(server, label, (code) => {
-    const link = "https://github.com/login/device";
+    const link = "https://microsoft.com/devicelogin";
     console.log(
       "Pairing " +
         label +
@@ -140,7 +147,7 @@ export async function login(v) {
   console.log(
     "Paired " +
       d.label +
-      " with @" +
+      " with " +
       d.login +
       ". Nothing is shared until you run kitedock start --apps dsh,codex",
   );

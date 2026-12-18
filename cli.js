@@ -22,7 +22,10 @@ async function main() {
     },
   });
   if (v.version) {
-    const metadata = readFileSync(new URL("./package.json", import.meta.url), "utf8");
+    const metadata = readFileSync(
+      new URL("./package.json", import.meta.url),
+      "utf8",
+    );
     console.log(JSON.parse(metadata).version);
     return;
   }
@@ -35,7 +38,7 @@ async function main() {
   kitedock logout
   kitedock --version
 
-Sign in on GitHub with the one-time code. Each OS user can pair one server at a
+Use the one-time code to sign in with Microsoft. Each OS user can pair one server at a
 time. Only share apps you own and intend to control via a trusted relay.
 Run in the foreground. Ctrl+C stops sharing without removing the device.
 Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
@@ -47,7 +50,7 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   if (command === "status") {
     const d = credentials();
     console.log(
-      "Saved pairing: " + d.label + " · @" + d.login + " · " + d.server,
+      "Saved pairing: " + d.label + " · " + d.login + " · " + d.server,
     );
     return;
   }
@@ -77,6 +80,13 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     if (v.server || v.device || v["generate-key"] || command !== "start")
       throw Error();
     d = credentials();
+    if (d.provider !== "microsoft") {
+      console.error(
+        "This pairing predates Microsoft sign-in. Run kitedock logout and pair again.",
+      );
+      process.exitCode = 1;
+      return;
+    }
   }
   const [local] = devices;
   const apps = [...new Set(v.apps.split(","))].map((name) =>
@@ -86,7 +96,7 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   console.log(
     "Sharing " +
       d.label +
-      (d.login ? " for @" + d.login : "") +
+      (d.login ? " for " + d.login : "") +
       " via " +
       d.server,
   );

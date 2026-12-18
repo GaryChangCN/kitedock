@@ -106,7 +106,7 @@ export function relay(env = process.env, identify, provider) {
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
-          "X-Mirror-Auth": "github",
+          "X-Mirror-Auth": "microsoft",
           "X-KiteDock-User": session.login,
         })
         .end(JSON.stringify(list));

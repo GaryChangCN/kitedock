@@ -10,20 +10,24 @@ import { random, digest } from "./auth.js";
 
 const key = random(),
   origin = "https://mirror.example.org";
+const alice = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+  bob = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb",
+  otherId = "cccccccc-cccc-4ccc-cccc-cccccccccccc",
+  clientId = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const env = {
   PUBLIC_ORIGIN: origin,
-  GITHUB_ALLOWED_IDS: "123",
-  GITHUB_CLIENT_SECRET: random(),
-  GITHUB_CLIENT_ID: "example",
+  MICROSOFT_ALLOWED_IDS: alice,
+  MICROSOFT_CLIENT_SECRET: random(),
+  MICROSOFT_CLIENT_ID: clientId,
   DEVICE_KEYS: "pc:" + digest(key),
 };
 test("relay refuses insecure or incomplete configuration", () => {
   for (const patch of [
     { PUBLIC_ORIGIN: "http://mirror.example.org" },
-    { GITHUB_ALLOWED_IDS: "" },
-    { GITHUB_ALLOWED_IDS: "*" },
+    { MICROSOFT_ALLOWED_IDS: "" },
+    { MICROSOFT_ALLOWED_IDS: "*" },
     { DEVICE_KEYS: "" },
-    { GITHUB_CLIENT_SECRET: "" },
+    { MICROSOFT_CLIENT_SECRET: "" },
     { DEVICE_KEYS: "pc:" + digest(key) + ",box:" + digest(key) },
   ])
     assert.throws(() => relay({ ...env, ...patch }));
@@ -35,10 +39,10 @@ async function fixture(t, overrides = {}, provider) {
     { ...env, ...overrides },
     async (cfg, code, verifier) => {
       assert.equal(digest(verifier), challenge);
-      if (code === "allowed") return { id: 123, login: "Alice" };
-      if (code === "second") return { id: 456, login: "BoB" };
+      if (code === "allowed") return { id: alice, login: "Alice" };
+      if (code === "second") return { id: bob, login: "BoB" };
       return {
-        id: 999,
+        id: otherId,
         login: "mallory",
         name: "alice",
         email: "alice@example.org",
@@ -90,8 +94,12 @@ async function fixture(t, overrides = {}, provider) {
     const { headers, status } = await request("/auth/login");
     assert.equal(status, 303);
     const url = new URL(headers.location);
-    assert.equal(url.origin, "https://github.com");
-    assert.equal(url.searchParams.get("scope"), "");
+    assert.equal(url.origin, "https://login.microsoftonline.com");
+    assert.equal(url.pathname, "/consumers/oauth2/v2.0/authorize");
+    assert.equal(url.searchParams.get("scope"), "openid profile");
+    assert.equal(url.searchParams.get("response_type"), "code");
+    assert.equal(url.searchParams.get("client_id"), clientId);
+    assert.ok(url.searchParams.get("nonce")?.length >= 32);
     challenge = url.searchParams.get("code_challenge");
     assert.equal(url.searchParams.get("code_challenge_method"), "S256");
     return {
@@ -278,13 +286,17 @@ test("multi-user configuration fails closed for missing or ambiguous grants", ()
     "",
     "pc:",
     "pc:999",
-    "pc:123,pc:456",
-    "other:123",
+    `pc:${alice},pc:${bob}`,
+    `other:${alice}`,
     "pc:*",
-    "pc:123+456:999",
+    `pc:${alice}+${bob}:999`,
   ]) {
     assert.throws(() =>
-      relay({ ...env, GITHUB_ALLOWED_IDS: "123,456", DEVICE_ACCESS }),
+      relay({
+        ...env,
+        MICROSOFT_ALLOWED_IDS: [alice, bob].join(","),
+        DEVICE_ACCESS,
+      }),
     );
   }
 });
@@ -294,11 +306,11 @@ test(
   async (t) => {
     const keys = { first: random(), second: random(), shared: random() };
     const { login, request, dial } = await fixture(t, {
-      GITHUB_ALLOWED_IDS: "123,456",
+      MICROSOFT_ALLOWED_IDS: [alice, bob].join(","),
       DEVICE_KEYS: Object.entries(keys)
         .map(([id, k]) => id + ":" + digest(k))
         .join(","),
-      DEVICE_ACCESS: "first:123,second:456,shared:123+456",
+      DEVICE_ACCESS: `first:${alice},second:${bob},shared:${alice}+${bob}`,
     });
     const a = await login(),
       b = await login("second");
@@ -340,11 +352,10 @@ test(
     assert.deepEqual(await list(b), ["second", "shared"]);
   },
 );
-test("GitHub login allowlist ignores case and never matches display name or email", async (t) => {
+test("Microsoft allowlist uses verified object IDs and ignores display name or email", async (t) => {
   const { login, begin, request, dial } = await fixture(t, {
-    GITHUB_ALLOWED_IDS: "",
-    GITHUB_ALLOWED_USERS: " @ALICE , bob ",
-    DEVICE_ACCESS: "pc:Alice",
+    MICROSOFT_ALLOWED_IDS: alice.toUpperCase() + ", " + bob,
+    DEVICE_ACCESS: "pc:" + alice,
   });
   const a = await login(),
     b = await login("second");
@@ -362,7 +373,7 @@ test("GitHub login allowlist ignores case and never matches display name or emai
   agent.ping();
   await once(agent, "pong");
   const list = await request("/api/devices", a);
-  assert.equal(list.headers["x-kitedock-user"], "Alice");
+  assert.equal(list.headers["x-kitedock-user"], alice);
   assert.equal(JSON.parse(list.text)[0].id, "pc");
   assert.equal((await request("/api/devices", b)).text, "[]");
   const [error] = await once(
@@ -371,7 +382,7 @@ test("GitHub login allowlist ignores case and never matches display name or emai
   );
   assert.match(error.message, /403/);
 });
-test("username mode refuses ambiguous, blank, wildcard or invalid accounts", () => {
+test("Microsoft refuses invalid IDs, clients and broad tenants", () => {
   for (const names of [
     "",
     "*",
@@ -380,11 +391,10 @@ test("username mode refuses ambiguous, blank, wildcard or invalid accounts", () 
     "Alice Smith",
     "@",
   ]) {
-    assert.throws(() =>
-      relay({ ...env, GITHUB_ALLOWED_USERS: names, GITHUB_ALLOWED_IDS: "" }),
-    );
+    assert.throws(() => relay({ ...env, MICROSOFT_ALLOWED_IDS: names }));
   }
-  assert.throws(() => relay({ ...env, GITHUB_ALLOWED_USERS: "alice" }));
+  assert.throws(() => relay({ ...env, MICROSOFT_TENANT_ID: "common" }));
+  assert.throws(() => relay({ ...env, MICROSOFT_CLIENT_ID: "unknown" }));
 });
 
 import { authorize } from "./login.js";
@@ -394,7 +404,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-function fakeGitHub() {
+function fakeMicrosoft() {
   let now = 0,
     calls = 0;
   return {
@@ -403,7 +413,7 @@ function fakeGitHub() {
       now += ms;
     },
     begin: async () => ({
-      user_code: "ABCD-EFGH",
+      user_code: "ABCD12345",
       device_code: "private",
       expires_in: 900,
       interval: 5,
@@ -412,34 +422,33 @@ function fakeGitHub() {
       assert.equal(code, "private");
       if (++calls === 1) return { error: "slow_down" };
       if (calls === 2) return { error: "authorization_pending" };
-      return { access_token: "test" };
+      return { id_token: "test" };
     },
-    profile: async () => ({ id: 123, login: "Alice" }),
+    profile: async () => ({ id: alice, login: "Alice" }),
   };
 }
 const auto = {
-  GITHUB_ALLOWED_USERS: "alice,bob",
-  GITHUB_ALLOWED_IDS: "",
+  MICROSOFT_ALLOWED_IDS: [alice, bob].join(","),
   DEVICE_KEYS: "",
   KITEDOCK_DB: ":memory:",
 };
 test(
-  "CLI GitHub sign-in, account isolation, browser revoke and CLI logout",
+  "CLI Microsoft sign-in, account isolation, browser revoke and CLI logout",
   { timeout: 7000 },
   async (t) => {
-    const github = fakeGitHub();
-    const { login, dial, request, host } = await fixture(t, auto, github);
+    const provider = fakeMicrosoft();
+    const { login, dial, request, host } = await fixture(t, auto, provider);
     const url = "http://" + host;
     const a = await login(),
       b = await login("second");
     const d = await authorize(
       url,
       "studio",
-      (code) => assert.equal(code, "ABCD-EFGH"),
-      github.sleep,
+      (code) => assert.equal(code, "ABCD12345"),
+      provider.sleep,
     );
-    assert.equal(github.now(), 25000);
-    assert.equal(d.login, "Alice");
+    assert.equal(provider.now(), 25000);
+    assert.equal(d.login, alice);
     const mine = JSON.parse((await request("/api/paired", a)).text);
     assert.deepEqual(mine.devices, [
       { id: d.id, label: "studio", online: false },
@@ -481,7 +490,7 @@ test(
       (await once(dial("/agent", headers), "error"))[0].message,
       /403/,
     );
-    const other = await authorize(url, "studio", () => {}, github.sleep);
+    const other = await authorize(url, "studio", () => {}, provider.sleep);
     const out = await fetch(url + "/api/cli/logout", {
       method: "POST",
       headers: {
@@ -503,8 +512,8 @@ test("device registration survives restarts, enforces stable ID and rejects stal
     ...auto,
     KITEDOCK_DB: join(dir, "test.sqlite"),
   });
-  const github = fakeGitHub();
-  let registry = pairing(config, github);
+  const provider = fakeMicrosoft();
+  let registry = pairing(config, provider);
   t.after(() => {
     registry.close();
     rmSync(dir, { recursive: true, force: true });
@@ -512,13 +521,13 @@ test("device registration survives restarts, enforces stable ID and rejects stal
   const [, request] = await registry.begin("client", "studio");
   assert.equal(request.device_code, undefined);
   assert.equal((await registry.poll(request.handle))[0], 202);
-  await github.sleep(901000);
+  await provider.sleep(901000);
   assert.equal((await registry.poll(request.handle))[0], 410);
   async function pair(label) {
     const [, flow] = await registry.begin("client", label);
     let result;
     do {
-      await github.sleep(11000);
+      await provider.sleep(11000);
       result = await registry.poll(flow.handle);
     } while (result[0] === 202);
     assert.equal((await registry.poll(flow.handle))[0], 410);
@@ -528,13 +537,27 @@ test("device registration survives restarts, enforces stable ID and rejects stal
   assert.equal(status, 200);
   assert.equal((await pair("studio"))[0], 409);
   registry.close();
-  registry = pairing(config, github);
+  registry = pairing(config, provider);
   assert.equal(registry.get(d.id).credential, digest(d.key));
-  assert.ok(registry.canView({ owner: "alice", account: "123" }, d.id));
-  assert.ok(!registry.canView({ owner: "alice", account: "234" }, d.id));
-  github.profile = async () => ({ id: 321, login: "outsider" });
+  assert.ok(
+    registry.canView({ owner: alice, account: config.account(alice) }, d.id),
+  );
+  assert.ok(!registry.canView({ owner: alice, account: "123" }, d.id));
+  provider.profile = async () => ({ id: otherId, login: "outsider" });
   assert.equal((await pair("unknown"))[0], 403);
   registry.close();
-  registry = pairing({ ...config, owners: new Set(["bob"]) }, github);
+  registry = pairing({ ...config, owners: new Set([bob]) }, provider);
   assert.equal(registry.get(d.id), undefined);
+});
+test("empty allowlist only shows the signed-in object ID, never a session", async (t) => {
+  const { begin, request } = await fixture(t, {
+    ...auto,
+    MICROSOFT_ALLOWED_IDS: "",
+  });
+  const { path, cookie } = await begin();
+  const result = await request(path + "allowed", cookie);
+  assert.equal(result.status, 403);
+  assert.ok(result.text.includes(alice));
+  assert.equal(result.headers["set-cookie"], undefined);
+  assert.equal((await request("/api/devices", cookie)).status, 401);
 });
