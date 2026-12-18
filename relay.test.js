@@ -307,6 +307,11 @@ test(
       });
     });
     assert.equal(png, "png");
+    frames.send(JSON.stringify({ type: "ping", id: 3 }));
+    assert.deepEqual(JSON.parse((await once(frames, "message"))[0]), {
+      type: "pong",
+      id: 3,
+    });
     frames.send(JSON.stringify({ method: "Page.navigate" }));
     frames.send(JSON.stringify({ type: "text", text: "ok" }));
     for (let i = 0; i < 40 && !methods.includes("Input.insertText"); i++)
@@ -319,6 +324,11 @@ test(
     assert.equal((await replaced)[0], 4001);
     const root = JSON.parse((await patch)[0]);
     assert.equal(root.type, "dom");
+    dom.send(JSON.stringify({ type: "ping", id: 4 }));
+    assert.deepEqual(JSON.parse((await once(dom, "message"))[0]), {
+      type: "pong",
+      id: 4,
+    });
     assert.deepEqual(root.images, images);
     const packets = [];
     dom.on("message", (data, binary) => {
@@ -569,12 +579,35 @@ test(
       "X-Mirror-Device": d.id,
       Authorization: "Bearer " + d.key,
     };
+    const devicesFor = async (cookie) =>
+      JSON.parse((await request("/api/devices?offline=1", cookie)).text);
+    assert.equal((await devicesFor(a))[0].offline, true);
+    assert.deepEqual(await devicesFor(b), []);
     const agent = dial("/agent", headers);
     await once(agent, "open");
     agent.send(JSON.stringify([{ id: "dsh", online: true }]));
     agent.ping();
     await once(agent, "pong");
     assert.equal((await request("/api/devices", b)).text, "[]");
+    const rename = (name, extra = {}) =>
+      fetch(url + "/api/cli/rename", {
+        method: "POST",
+        headers: { ...headers, "X-KiteDock-Name": name, ...extra },
+      });
+    const name = "家里 Mac 1";
+    assert.equal((await rename("%zz")).status, 400);
+    assert.equal((await rename("bad%0Ascript")).status, 400);
+    assert.equal(
+      (await rename("intruder", { Authorization: "Bearer " + random() }))
+        .status,
+      403,
+    );
+    assert.equal((await rename("intruder", { Cookie: a })).status, 403);
+    assert.equal((await rename(encodeURIComponent(name))).status, 200);
+    const updated = (await devicesFor(a))[0];
+    assert.equal(updated.label, name);
+    assert.equal(updated.id, d.id);
+    assert.equal(updated.apps[0].busy, false);
     const path = "/mirror/" + d.id + "/dsh/dom";
     assert.match(
       (await once(dial(path, { Cookie: b, Origin: origin }), "error"))[0]
@@ -583,6 +616,7 @@ test(
     );
     const viewer = dial(path, { Cookie: a, Origin: origin });
     await once(viewer, "open");
+    assert.equal((await devicesFor(a))[0].apps[0].busy, true);
     const revoke = "/api/revoke/" + d.id;
     assert.equal((await request(revoke, b, "POST")).status, 403);
     assert.equal(
@@ -644,9 +678,13 @@ test("device registration survives restarts, enforces stable ID and rejects stal
   const [status, d] = await pair("studio");
   assert.equal(status, 200);
   assert.equal((await pair("studio"))[0], 409);
+  const [, other] = await pair("笔记本 2");
+  assert.equal(registry.rename(d.id, other.label)[0], 409);
+  assert.equal(registry.rename(d.id, "工作电脑")[0], 200);
   registry.close();
   registry = pairing(config, provider);
   assert.equal(registry.get(d.id).credential, digest(d.key));
+  assert.equal(registry.get(d.id).label, "工作电脑");
   assert.ok(
     registry.canView({ owner: alice, account: config.account(alice) }, d.id),
   );

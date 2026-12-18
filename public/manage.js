@@ -6,8 +6,8 @@ async function load() {
   const response = await fetch("/api/paired");
   if (response.status === 403) return location.replace("/");
   if (!response.ok) throw Error();
-  const { user, devices } = await response.json();
-  account.textContent = user + " · " + devices.length + " 台已配对电脑";
+  const { devices } = await response.json();
+  account.textContent = devices.length + " 台已配对电脑";
   list.replaceChildren();
   for (const { id, label, online } of devices) {
     const item = document.createElement("li"),

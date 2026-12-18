@@ -155,6 +155,15 @@ export async function connect(client, { key, channel, open }) {
       }
       return;
     }
+    if (m?.type === "ping") {
+      if (
+        Number.isSafeInteger(m.id) &&
+        m.id > 0 &&
+        client.readyState === WebSocket.OPEN
+      )
+        client.send(JSON.stringify({ type: "pong", id: m.id }));
+      return;
+    }
     if (m?.type === "ack" && frameID != null) {
       call("Page.screencastFrameAck", { sessionId: frameID });
       frameID = null;

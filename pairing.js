@@ -1,3 +1,4 @@
+import { validLabel } from "./label.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import { digest, random } from "./auth.js";
@@ -32,8 +33,7 @@ export function pairing(config, provider = deviceProvider) {
   }
   async function begin(ip, label) {
     sweep();
-    if (typeof label !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(label))
-      return [400, { error: "invalid_label" }];
+    if (!validLabel(label)) return [400, { error: "invalid_label" }];
     const limit = limits.get(ip) || {
       count: 0,
       expires: provider.now() + 60000,
@@ -141,6 +141,25 @@ export function pairing(config, provider = deviceProvider) {
     canView(session, id) {
       const d = get(id);
       return d?.account === session.account && d.owner === session.owner;
+    },
+    rename(id, label) {
+      const d = get(id);
+      if (!d) return [403, { error: "denied" }];
+      if (!validLabel(label)) return [400, { error: "invalid_label" }];
+      if (
+        db
+          .prepare(
+            "SELECT 1 FROM devices WHERE account=? AND label=? AND id<>?",
+          )
+          .get(d.account, label, id)
+      )
+        return [409, { error: "label_taken" }];
+      db.prepare("UPDATE devices SET label=? WHERE id=? AND account=?").run(
+        label,
+        id,
+        d.account,
+      );
+      return [200, { label }];
     },
     revoke(id, account) {
       return remove.run(id, account).changes === 1;

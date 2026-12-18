@@ -27,6 +27,29 @@ export function mirrorDOM(frame) {
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
   const images = imageCache();
+  const previews = new Map();
+  function clearPreviews() {
+    for (const { img, url } of previews.values()) {
+      img.remove();
+      if (url) URL.revokeObjectURL(url);
+    }
+    previews.clear();
+  }
+  function placePreviews(packet) {
+    clearPreviews();
+    for (const [key, revision, left, top, width, height] of packet.previews) {
+      if (!nodes.has(key)) continue;
+      const img = document.createElement("img");
+      img.className = "preview";
+      img.alt = "";
+      img.style.left = (left * 100) / packet.width + "%";
+      img.style.top = (top * 100) / packet.height + "%";
+      img.style.width = (width * 100) / packet.width + "%";
+      img.style.height = (height * 100) / packet.height + "%";
+      surface.insertBefore(img, caret);
+      previews.set(key, { revision, img });
+    }
+  }
   const revisions = new Map();
   const urls = new Map();
   function release(key) {
@@ -45,6 +68,24 @@ export function mirrorDOM(frame) {
       return;
     const header = new DataView(buffer);
     const key = header.getUint32(0);
+    // Preview frames have a separate lifetime from the ordered image LRU.
+    if (key >= 0x80000000) {
+      const preview = previews.get(key - 0x80000000);
+      if (!preview) return;
+      if (
+        preview.revision !== header.getUint32(4) ||
+        buffer.byteLength < headerSize + 12 ||
+        header.getUint32(headerSize) !== 0x52494646 ||
+        header.getUint32(headerSize + 8) !== 0x57454250
+      )
+        return;
+      if (preview.url) URL.revokeObjectURL(preview.url);
+      preview.url = URL.createObjectURL(
+        new Blob([buffer.slice(headerSize)], { type: "image/webp" }),
+      );
+      preview.img.src = preview.url;
+      return;
+    }
     const hash = new Uint8Array(buffer, 8, 32).join(".");
     let blob = images.get(hash);
     if (!blob && buffer.byteLength > headerSize) {
@@ -216,6 +257,7 @@ export function mirrorDOM(frame) {
           release(key);
           nodes.delete(key);
         }
+    if (p.previews) placePreviews(p);
     for (const [key, revision] of p.images || []) {
       release(key);
       if (nodes.has(key)) revisions.set(key, revision);
@@ -238,6 +280,7 @@ export function mirrorDOM(frame) {
       caret.hidden = true;
       guards.abort();
       for (const key of urls.keys()) release(key);
+      clearPreviews();
       images.clear();
       revisions.clear();
       doc.body.replaceChildren();

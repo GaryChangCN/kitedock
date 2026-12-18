@@ -47,13 +47,13 @@ docker compose -f compose.direct.yaml up -d
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.6.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.7.0 --registry=https://registry.npmjs.org
 kitedock --version
-kitedock login mirror.example.org --device laptop
+kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
 ```
 
-首次登录时，终端显示一次性验证码。按终端显示的地址，在 [Microsoft 个人账号验证页](https://www.microsoft.com/link) 或 [组织账号验证页](https://microsoft.com/devicelogin) 输入该码，核对 OAuth 应用的所有者和当前 Microsoft 账号。只确认自己发起的请求，不要把验证码发送给他人。macOS 自动打开浏览器，可加 `--no-open` 改为手动打开。可省略 `--device` 使用随机别名。同一账号下使用不同的设备名。
+首次登录时，终端显示一次性验证码。按终端显示的地址，在 [Microsoft 个人账号验证页](https://www.microsoft.com/link) 或 [组织账号验证页](https://microsoft.com/devicelogin) 输入该码，核对 OAuth 应用的所有者和当前 Microsoft 账号。只确认自己发起的请求，不要把验证码发送给他人。macOS 自动打开浏览器，可加 `--no-open` 改为手动打开。可省略 `--name` 使用随机别名，也兼容旧参数 `--device`。同一账号下使用不同的设备名。
 
 NAS 验证 Microsoft ID 令牌的签名、签发方、受众、有效期和租户，使用 [对象 ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference) 匹配白名单。邮箱和显示名称不会授予访问权限。设备归属按租户和对象 ID 隔离，允许不同账号使用相同设备名。服务器仅持久化设备凭据摘要和归属。
 
@@ -74,7 +74,11 @@ kitedock codex   # 仅 Codex
 kitedock all     # 同时共享两者
 ```
 
-网页依次选择设备、应用、通道，点「开始控制」连接。相同设备和应用同时仅允许一个控制页面，开始控制会接管之前的连接。点暂停或更换目标返回设置，不会自动接管。新增设备后点击刷新。
+用 `kitedock rename "工作电脑"` 给本机改名，或启动时运行 `kitedock all --name "家里的 Mac"`。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。静态密钥设备仍使用管理员配置的 ID。
+
+网页左侧选择设备，右侧选择应用和通道，点击「开始控制」。设备列表在前台每 15 秒更新，也可以手动刷新。点击工具栏「＋」打开新连接，点通道名更换通道，确认前保留原连接。点击桌面标签切回之前的目标，只有当前标签保持控制流，切换目标会重新连接。关闭标签或点「断开」停止控制。一个应用同时仅允许一个控制页面，若已有其他页面连接，点击「接管控制」会断开原页面。
+
+工具栏每 5 秒显示一次浏览器经中继到被控客户端的往返延迟（RTT），包含连接排队时间，未计入应用渲染耗时。折叠工具栏仍可查看延迟。标签页隐藏时暂停测速，恢复后重新测量。未收到回应会显示「未测得」，请确认客户端已升级。
 
 桌面浏览器点击远程输入框后可用本地拼音输入法选词，确认后才传输文字。触屏或浏览器输入不兼容时，展开工具栏点击键盘图标，在本地编辑后点「插入文本」。
 
@@ -82,7 +86,8 @@ kitedock all     # 同时共享两者
 
 ## 通道
 
-- DOM 流重建无脚本的文档，首次同步全量，后续有变化才发增量。支持滚动、悬停、光标和部分选区。点 T 暂停远程输入，在浏览器中选择文字。外部资源、Canvas、原生对话框和部分选区可能不完整。
+- DOM 流重建无脚本的文档，首次同步全量，后续有变化才发增量。支持滚动、悬停、光标和部分选区。点 T 暂停远程输入，在浏览器中选择文字。外部资源、原生对话框和部分选区可能不完整。
+- 0.7.0 起，DOM 流对主窗口内可见的 Canvas、iframe、webview、embed 和 object 预览补充局部 WebP 画面。最多跟踪 6 个区域，约每 300 毫秒轮询一个区域，有变化才传输。区域内的图像文字不能直接选取。独立窗口、系统预览、受保护内容和单独合成的原生视图可能无法显示。网页无法通过此功能读取任意文件或指定截图坐标。
 - 从 0.5.0 起，DOM 流支持已加载的 `<img>`，包括视口外的图片。桌面端将图片转成静态 WebP，通过 WebSocket 二进制帧发送，网页无需访问图片源站。同一连接按 SHA-256 去重，缓存命中只发 40 字节引用。缓存最多 256 项、16 MiB，断开或切换通道后清空。图片最长边限制为 2048 像素，单张编码后不超过 2 MiB。跨域图片仅尝试从当前页面已加载的资源中读取，源文件上限为 8 MiB。CSS 背景图、动图播放和无法读取的资源可切换到画面流查看。
 - 画面流发送完整 PNG 帧，带宽消耗更高。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
 - 两种通道都仅控制匹配的应用主窗口。切换应用之前请核对目标，避免在远程界面处理密码和其他敏感资料。
@@ -99,4 +104,4 @@ kitedock all     # 同时共享两者
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.6.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.7.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

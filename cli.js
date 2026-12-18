@@ -5,7 +5,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { start } from "./client.js";
 import { createInterface } from "node:readline/promises";
 import { devices, catalog } from "./devices.js";
-import { login, logout, credentials, origin } from "./login.js";
+import { login, logout, credentials, origin, rename } from "./login.js";
 
 const interactive = process.stdin.isTTY && process.stdout.isTTY;
 async function ask(question) {
@@ -21,6 +21,9 @@ async function pair(v) {
     v.server = await ask("KiteDock server (e.g. mirror.example.org): ");
   if (!v.server) throw Error();
   if (!v.server.includes("://")) v.server = "https://" + v.server;
+  if (v.device === undefined && process.argv.length === 2 && interactive)
+    v.device =
+      (await ask("Device name (Enter for a random name): ")) || undefined;
   await login(v);
 }
 async function main() {
@@ -30,6 +33,7 @@ async function main() {
     options: {
       server: str,
       device: str,
+      name: str,
       apps: str,
       "no-open": { type: "boolean" },
       "key-file": str,
@@ -50,10 +54,11 @@ async function main() {
   if (v.help || (!interactive && process.argv.length === 2)) {
     console.log(`KiteDock
   kitedock                       Pair or select apps interactively
-  kitedock login mirror.example.org [--device laptop] [--no-open]
+  kitedock login mirror.example.org [--name "Office Mac"] [--no-open]
+  kitedock rename "Home Mac"     Rename this paired computer
   kitedock dsh                   Share DeepSeek Harness
   kitedock codex                 Share Codex
-  kitedock all                   Share both apps
+  kitedock all [--name "Home"]   Share both apps (optionally rename)
   kitedock status                Check pairing and local app availability
   kitedock logout
   kitedock --version
@@ -63,6 +68,20 @@ Only share apps you own via a trusted HTTPS relay.
 Also supported: login --server https://mirror.example.org, start --apps dsh,codex
 Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     return;
+  }
+  if (v.name !== undefined) {
+    if (
+      !["login", "start", "all", "codex", "dsh"].includes(command) ||
+      v.device !== undefined ||
+      v["key-file"]
+    )
+      throw Error();
+    v.name = v.name.trim();
+    if (command === "login") v.device = v.name;
+  }
+  if (command === "rename") {
+    if (args.length !== 1 || Object.keys(v).length) throw Error();
+    return rename(args[0].trim());
   }
   if (command === "login") {
     if (args.length > 1 || (args.length && v.server) || v.apps || v["key-file"])
@@ -142,6 +161,11 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     local.apps.find((a) => a.id === name),
   );
   if (apps.some((a) => !a)) throw Error();
+  if (v.name !== undefined && v.name !== d.label) {
+    await rename(v.name);
+    if (process.exitCode) return;
+    d = credentials();
+  }
   console.log("Sharing " + d.label + " via " + d.server);
   const stop = start({
     url: "wss://" + new URL(d.server).host,

@@ -8,4 +8,5 @@
 !public/*.js
 !public/style.css
 !pairing.js
+!label.js
 !microsoft.js

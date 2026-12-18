@@ -67,3 +67,79 @@ test("paused DOM preserves an in-flight patch, resumes without another snapshot 
   t.mock.timers.tick(1);
   assert.deepEqual(closes, [4008]);
 });
+
+test("preview capture only uses visible host rectangles, deduplicates and stops when paused", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const cdp = new EventEmitter(),
+    client = new EventEmitter(),
+    sent = [],
+    clips = [];
+  client.bufferedAmount = 0;
+  client.send = (p) => sent.push(p);
+  client.close = () => assert.fail("unexpected disconnect");
+  let first = true;
+  cdp.send = (data) => {
+    const { id, method, params } = JSON.parse(data);
+    const reply = (result) =>
+      cdp.emit("message", JSON.stringify({ id, result }));
+    if (method === "Page.getFrameTree")
+      return reply({ frameTree: { frame: { id: "main" } } });
+    if (method === "Page.createIsolatedWorld")
+      return reply({ executionContextId: 1 });
+    if (method === "Runtime.evaluate")
+      return reply({ result: { objectId: "capture" } });
+    if (method === "Page.captureScreenshot") {
+      clips.push(params.clip);
+      return reply({
+        data: Buffer.from("RIFF....WEBPsample").toString("base64"),
+      });
+    }
+    if (params.functionDeclaration.includes("this.read")) {
+      const value = first
+        ? {
+            type: "dom",
+            root: 1,
+            width: 1000,
+            height: 500,
+            rows: [],
+            previews: [
+              [2, 1, 600, 50, 350, 400, 600, 50, 2],
+              [3, 2, 750, 0, 900, 500, 750, 0, 1],
+            ],
+          }
+        : null;
+      first = false;
+      return reply({ result: { value } });
+    }
+    return reply({});
+  };
+  const capture = domStream(cdp, client, () => {});
+  t.after(() => capture.stop());
+  await flush();
+  assert.equal(clips.length, 0);
+  client.emit(
+    "message",
+    Buffer.from('{"type":"images","version":1,"previews":1,"clip":{"x":1}}'),
+    false,
+  );
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(400);
+    await flush();
+  }
+  assert.equal(clips.length, 3);
+  for (const clip of clips)
+    assert.deepEqual(clip, {
+      x: 600,
+      y: 50,
+      width: 350,
+      height: 400,
+      scale: 1,
+    });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].readUInt32BE(), 0x80000002);
+  capture.pause();
+  await flush();
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(clips.length, 3);
+});

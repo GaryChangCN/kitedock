@@ -1,3 +1,4 @@
+import { readLabel } from "./label.js";
 import { pairing } from "./pairing.js";
 import http from "node:http";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,8 @@ const files = new Map(
     "index.html",
     "app.js",
     "keyboard.js",
+    "picker.js",
+    "latency.js",
     "style.css",
     "frame.html",
     "dom.js",
@@ -105,6 +108,18 @@ export function relay(env = process.env, identify, provider) {
           label: paired.get(id)?.label ?? id,
           apps,
         }));
+      if (req.url === "/api/devices?offline=1") {
+        for (const d of list)
+          d.apps = d.apps.map((a) => ({
+            ...a,
+            busy: current.has(d.id + "/" + a.id),
+          }));
+        const online = new Set(list.map((d) => d.id));
+        for (const d of paired.list(session)) {
+          if (!online.has(d.id))
+            list.push({ ...d, apps: [], offline: !agents.has(d.id) });
+        }
+      }
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
@@ -157,7 +172,7 @@ export function relay(env = process.env, identify, provider) {
       return send(403);
     if (path === "/api/cli/begin") {
       const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress;
-      return send(...(await paired.begin(ip, req.headers["x-kitedock-label"])));
+      return send(...(await paired.begin(ip, readLabel(req.headers))));
     }
     if (path === "/api/cli/poll") {
       const handle = /^Bearer ([\w-]{43})$/.exec(
@@ -165,6 +180,11 @@ export function relay(env = process.env, identify, provider) {
       )?.[1];
       if (!handle) return send(403);
       return send(...(await paired.poll(handle)));
+    }
+    if (path === "/api/cli/rename") {
+      const id = device(req, config, paired);
+      if (!id || config.keys.has(id)) return send(403);
+      return send(...paired.rename(id, readLabel(req.headers)));
     }
     if (path === "/api/cli/logout") {
       const id = device(req, config, paired);

@@ -1,7 +1,10 @@
+import { labelHeaders, validLabel } from "./label.js";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   mkdirSync,
+  renameSync,
+  rmSync,
   readFileSync,
   statSync,
   unlinkSync,
@@ -30,7 +33,7 @@ function valid(d) {
     /^kd_[a-f0-9]{32}$/.test(d.id) &&
     /^[\w-]{43}$/.test(d.key) &&
     /^[a-zA-Z0-9_-]{1,39}$/.test(d.login) &&
-    /^[a-zA-Z0-9_-]{1,40}$/.test(d.label)
+    validLabel(d.label)
   );
 }
 export function credentials() {
@@ -51,10 +54,9 @@ async function post(server, path, headers) {
 }
 const errors = {
   invalid_label:
-    "Use letters, numbers, _ or - for the device name (1–40 characters).",
+    "Use 1–40 letters (including Chinese), numbers, spaces, dots, _ or -.",
   denied: "Microsoft denied access or this account is not on the allowlist.",
-  label_taken:
-    "Device name already in use. Remove the old device in the web UI or choose another name.",
+  label_taken: "Device name already in use. Choose another name.",
   device_flow_disabled:
     "Enable public client flows in the Microsoft app registration.",
   rate_limit: "Too many login requests. Wait a minute and try again.",
@@ -77,7 +79,7 @@ export function verificationPage(uri) {
 }
 
 export async function authorize(server, label, show, sleep = wait) {
-  let response = await post(server, "begin", { "X-KiteDock-Label": label });
+  let response = await post(server, "begin", labelHeaders(label));
   let data = await response.json();
   if (!response.ok)
     return fail(errors[data.error] || "Cannot start Microsoft login.");
@@ -148,7 +150,7 @@ export async function login(v) {
     );
   const server = origin(v.server);
   const label = v.device ?? "desktop-" + randomBytes(3).toString("hex");
-  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(label)) return fail(errors.invalid_label);
+  if (!validLabel(label)) return fail(errors.invalid_label);
   mkdirSync(directory, { mode: 0o700, recursive: true });
   if (process.platform !== "win32" && statSync(directory).mode & 0o077)
     return fail("Restrict ~/.kitedock to its owner (chmod 700).");
@@ -184,6 +186,35 @@ export async function login(v) {
       d.label +
       ". Choose what to share with kitedock dsh, kitedock codex or kitedock all.",
   );
+}
+export async function rename(label) {
+  const d = credentials();
+  if (!validLabel(label)) return fail(errors.invalid_label);
+  const next = file + "." + randomBytes(12).toString("hex");
+  writeFileSync(next, JSON.stringify({ ...d, label }) + "\n", {
+    flag: "wx",
+    mode: 0o600,
+  });
+  try {
+    const res = await post(d.server, "rename", {
+      "X-Mirror-Device": d.id,
+      Authorization: "Bearer " + d.key,
+      ...labelHeaders(label),
+    });
+    if (res.status === 409) return fail(errors.label_taken);
+    if (res.status === 403)
+      return fail(
+        "Device not authorized. Check the pairing or update the server.",
+      );
+    if (!res.ok || (await res.json()).label !== label)
+      return fail("Rename failed. Check your server version.");
+    if (credentials().key !== d.key)
+      return fail("Pairing changed. Check kitedock status.");
+    renameSync(next, file);
+    console.log("Device renamed to " + label + ". No restart needed.");
+  } finally {
+    rmSync(next, { force: true });
+  }
 }
 export async function logout() {
   const d = credentials();

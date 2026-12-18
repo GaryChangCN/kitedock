@@ -1,3 +1,5 @@
+import { picker } from "./picker.js";
+import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
 import { mirrorDOM } from "./dom.js";
 import { renderer } from "./renderer.js";
@@ -8,10 +10,7 @@ const canvas = $("canvas"),
   form = $("form");
 const display = renderer(canvas);
 const surface = $("#surface"),
-  frame = $("iframe"),
-  host = $("#host"),
-  app = $("#app");
-const channels = [...document.querySelectorAll("[data-mode]")];
+  frame = $("iframe");
 const saved = (key, fallback) => {
   try {
     return localStorage.getItem(key) ?? fallback;
@@ -24,10 +23,21 @@ function save(key, value) {
     localStorage.setItem(key, value);
   } catch {}
 }
-let mode = saved("mirror.mode", "dom") === "frames" ? "frames" : "dom";
-let devices = [],
+let mode,
+  route,
   mirror,
   reading = false;
+const meter = latency((ms, timeout) => {
+  for (const el of document.querySelectorAll(".rtt")) {
+    el.textContent = ms == null ? (timeout ? "未测得" : "— ms") : ms + " ms";
+    el.dataset.level =
+      ms == null ? "unknown" : ms < 100 ? "fast" : ms < 250 ? "medium" : "slow";
+    el.title = timeout
+      ? "未收到心跳回复，请确认客户端版本"
+      : "控制页经服务器到被控电脑的往返延迟，每 5 秒更新";
+    $("#expand").title = "展开工具栏 · " + el.title;
+  }
+});
 function selectText(enabled) {
   reading = enabled;
   $("#selectText").setAttribute("aria-pressed", enabled);
@@ -48,108 +58,111 @@ $("#selectText").onclick = () => selectText(!reading);
 
 const drafts = new Map();
 let selected;
-const appName = () => app.selectedOptions[0]?.dataset.label || "桌面应用";
-function updateChannels() {
-  $("#selectText").hidden = mode !== "dom";
-  for (const b of channels)
-    b.setAttribute("aria-pressed", b.dataset.mode === mode);
-}
-const routes = $("#routes");
-const start = $("#start");
-function choose(message = "") {
-  disconnect();
-  document.body.classList.add("choosing");
-  $("main").prepend(routes);
-  $("section").hidden = true;
-  setFolded(false);
-  updateChannels();
-  const online = app.selectedOptions[0]?.dataset.online === "true";
-  start.disabled = !online;
-  $("#hint").textContent =
-    message ||
-    (online
-      ? "应用在线，可以开始控制"
-      : devices.length
-        ? "应用未连接。请在电脑上启动共享后刷新。"
-        : "暂无在线设备。请在电脑上运行 kitedock 后刷新。");
-  $("#hint").classList.toggle("online", online && !message);
-}
-function selectHost(preferredApp) {
-  app.replaceChildren();
-  const device = devices.find((d) => d.id === host.value);
-  const apps = device?.apps || [];
-  for (const item of apps) {
-    const opt = new Option(
-      item.label + (item.online ? "" : " · 未连接"),
-      item.id,
-    );
-    opt.dataset.label = item.label;
-    opt.dataset.online = item.online;
-    app.add(opt);
+const { open: openPicker, close: closePicker } = picker({
+  saved,
+  save,
+  launch,
+  restore,
+});
+const tabs = new Map();
+let switching;
+const tabId = (tab) => tab.host + "/" + tab.app;
+function renderTabs() {
+  const list = $("#tabs");
+  $("#workspace").hidden = !tabs.size;
+  list.replaceChildren();
+  for (const [id, tab] of tabs) {
+    const row = document.createElement("div"),
+      select = document.createElement("button"),
+      remove = document.createElement("button");
+    row.className = "tab";
+    select.textContent =
+      (tab.app === "dsh" ? "DSH" : tab.appName) + " · " + tab.deviceName;
+    select.title =
+      tab.deviceName + " · " + tab.appName + " · " + tab.streamName;
+    select.setAttribute("aria-pressed", route === tab);
+    select.onclick = () => jump(tab);
+    remove.textContent = "×";
+    remove.title = "关闭 " + select.textContent;
+    remove.setAttribute("aria-label", remove.title);
+    remove.onclick = () => {
+      switching?.abort();
+      tabs.delete(id);
+      if (route === tab) choose();
+      else renderTabs();
+    };
+    row.append(select, remove);
+    list.append(row);
   }
-  app.disabled = !apps.length;
-  const preferred = preferredApp || saved("mirror.app." + host.value, "");
-  app.value =
-    (
-      apps.find((a) => a.id === preferred && a.online) ||
-      apps.find((a) => a.online) ||
-      apps[0]
-    )?.id || "";
-  choose();
+  list
+    .querySelector('[aria-pressed="true"]')
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
-host.onchange = () => selectHost();
-app.onchange = () => choose();
-for (const b of channels)
-  b.onclick = () => {
-    if ($("#refresh").disabled || mode === b.dataset.mode) return;
-    mode = b.dataset.mode;
-    choose();
-  };
-start.onclick = () => {
-  if (start.disabled) return;
-  save("mirror.host", host.value);
-  save("mirror.app." + host.value, app.value);
-  save("mirror.mode", mode);
-  document.body.classList.remove("choosing");
-  $("#toolbar").insertBefore(routes, $(".device"));
-  setFolded(saved(toolbarKey, "folded") !== "open");
-  connect();
-};
-async function init() {
-  $("#refresh").disabled = host.disabled = app.disabled = start.disabled = true;
-  $("#hint").textContent = "正在获取设备列表…";
+async function jump(tab) {
+  switching?.abort();
+  if (route === tab) return restore();
+  const controller = (switching = new AbortController());
+  const item = $("#tabs").children[[...tabs.keys()].indexOf(tabId(tab))];
+  item.classList.add("loading");
   try {
-    const response = await fetch("/api/devices", {
-      signal: AbortSignal.timeout(10000),
+    const response = await fetch("/api/devices?offline=1", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
     });
     if (response.status === 401) return location.replace("/");
-    if (!response.ok) throw Error("Relay unavailable");
-    $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "microsoft";
-    $("#manage").hidden = $("#logout").hidden;
-    const user = response.headers.get("X-KiteDock-User");
-    if (user) {
-      $("#logout").title = "退出 Microsoft 账号 " + user;
-      $("#logout").setAttribute("aria-label", $("#logout").title);
-    }
-    devices = await response.json();
-    const previousApp = app.value;
-    const previous = host.value || saved("mirror.host", "");
-    host.replaceChildren();
-    for (const device of devices) host.add(new Option(device.label, device.id));
-    host.disabled = !devices.length;
-    host.value =
-      devices.find((d) => d.id === previous)?.id || devices[0]?.id || "";
-    selectHost(previous === host.value ? previousApp : undefined);
+    if (!response.ok) throw Error();
+    const host = (await response.json()).find((d) => d.id === tab.host);
+    if (controller.signal.aborted) return;
+    const app = host?.apps.find((a) => a.id === tab.app);
+    if (!app?.online || app.busy)
+      return openPicker(
+        route,
+        app?.busy
+          ? "另一页面正在控制这个应用。"
+          : "此桌面暂时不可用，请检查设备和应用状态。",
+        tab,
+      );
+    save("mirror.host", tab.host);
+    save("mirror.app." + tab.host, tab.app);
+    save("mirror.mode", tab.mode);
+    launch({ ...tab, deviceName: host.label });
   } catch {
-    devices = [];
-    host.replaceChildren();
-    app.replaceChildren();
-    choose("获取设备列表失败，请刷新重试。");
+    if (!controller.signal.aborted)
+      openPicker(route, "暂时无法确认设备状态，请刷新重试。", tab);
   } finally {
-    $("#refresh").disabled = false;
+    item.classList.remove("loading");
   }
 }
-$("#refresh").onclick = init;
+function restore() {
+  if (live && !reading && form.hidden) keys.focus({ preventScroll: true });
+}
+function choose(message = "") {
+  disconnect();
+  switching?.abort();
+  route = null;
+  renderTabs();
+  document.body.classList.add("choosing");
+  $("section").hidden = true;
+  setFolded(false);
+  openPicker(null, message);
+}
+function launch(next) {
+  closePicker();
+  switching?.abort();
+  route = next;
+  tabs.set(tabId(next), next);
+  mode = route.mode;
+  document.body.classList.remove("choosing");
+  $("#selectText").hidden = mode !== "dom";
+  renderTabs();
+  $("#switch").title = route.deviceName + " · " + route.appName + " · 切换连接";
+  $("#stream").textContent = route.streamName;
+  setFolded(saved(toolbarKey, "open") === "folded");
+  connect();
+}
+$("#add").onclick = $("#switch").onclick = () => {
+  switching?.abort();
+  openPicker(route);
+};
 let socket,
   retryTimer,
   live = false,
@@ -167,6 +180,7 @@ let socket,
   refocus = false;
 function send(message) {
   if (
+    !$("#routes").open &&
     !document.hidden &&
     !pausedAt &&
     !awaiting &&
@@ -199,6 +213,8 @@ function fit() {
 new ResizeObserver(fit).observe(view);
 function setFolded(folded) {
   document.body.classList.toggle("folded", folded);
+  for (const id of ["#expand", "#collapse"])
+    $(id).setAttribute("aria-expanded", !folded);
   if (folded) {
     if (reading) selectText(false);
     form.hidden = true;
@@ -228,6 +244,9 @@ function status(name, title = "", description = "", spin = false) {
   $("p").textContent = description;
   $(".pulse").hidden = !spin;
   $("#retry").hidden = live;
+  $("#again").hidden = live || spin;
+  $("#switch").disabled = !live;
+  $("#add").disabled = !live;
   $("#pause").disabled = !live;
   $("#selectText").disabled = !live;
   $("#keyboard").disabled = !live || reading;
@@ -236,8 +255,7 @@ function status(name, title = "", description = "", spin = false) {
   frame.hidden = !live || mode !== "dom";
   if (live) {
     clearTimeout(deadline);
-    const opt = app.selectedOptions[0];
-    opt.textContent = opt.dataset.label;
+    if (socket && !document.hidden) meter.start(socket);
   }
   if (!live) {
     gesture = click = null;
@@ -254,6 +272,7 @@ function status(name, title = "", description = "", spin = false) {
 let autoResume = false;
 function suspend() {
   if (!socket || pausedAt) return;
+  meter.stop();
   refocus = document.activeElement === keys;
   keyboard.reset();
   keys.blur();
@@ -307,9 +326,10 @@ $("#logout").onclick = async () => {
       return location.replace("/");
     }
   } catch {}
-  status("退出失败", "未能注销，请再次尝试");
+  choose("未能注销，请再次尝试。");
 };
 function disconnect() {
+  meter.stop();
   autoResume = false;
   clearTimeout(retryTimer);
   clearTimeout(deadline);
@@ -322,18 +342,18 @@ function disconnect() {
   status("已断开", "已断开画面与输入");
 }
 function connect() {
-  if (!host.value || !app.value) return;
+  if (!route) return;
   disconnect();
   if (document.hidden) {
     autoResume = true;
     return;
   }
-  status("连接中", "正在连接 " + appName(), "", true);
+  status("连接中", "正在连接 " + route.appName, "", true);
   deadline = setTimeout(
     () => choose("连接超时，请刷新设备列表或尝试另一通道。"),
     20000,
   );
-  const target = host.value + "/" + app.value;
+  const target = route.host + "/" + route.app;
   if (selected !== target) {
     if (selected) drafts.set(selected, $("#draft").value);
     selected = target;
@@ -348,6 +368,7 @@ function connect() {
     if (socket !== ws) return;
     if (typeof data === "string") {
       const packet = JSON.parse(data);
+      if (packet.type === "pong") return meter.pong(packet.id);
       if (packet.type === "dom") {
         const resized = width !== packet.width || height !== packet.height;
         width = packet.width;
@@ -358,7 +379,7 @@ function connect() {
             mirror?.clear();
             canPause = packet.canPause === true;
             mirror = mirrorDOM(frame);
-            ws.send('{"type":"images","version":1}');
+            ws.send('{"type":"images","version":1,"previews":1}');
           }
           mirror.apply(packet);
           if (!live) status("实时");
@@ -367,7 +388,9 @@ function connect() {
             awaiting = 0;
             document.body.classList.remove("syncing");
             $("#state").textContent = reading ? "仅选文字" : "实时";
-            if (refocus && !reading) keys.focus({ preventScroll: true });
+            meter.start(ws);
+            if (refocus && !reading && !$("#routes").open)
+              keys.focus({ preventScroll: true });
           }
           positionKeys();
         } catch {
@@ -419,25 +442,25 @@ function connect() {
       return choose("另一页面已接管。点击开始控制可重新接管。");
     disconnect();
     if (document.hidden || e.code === 4008) return coldResume();
-    if (e.code === 4010) {
-      const opt = app.selectedOptions[0];
-      opt.textContent = opt.dataset.label + " · 未连接";
-    }
     status(
-      "重新连接中",
-      e.code === 4012 ? "DOM 流连接中断" : "暂时无法连接 " + appName(),
+      "连接中断",
+      e.code === 4012 ? "DOM 流连接中断" : "暂时无法连接 " + route.appName,
       e.code === 4012
-        ? "可切换到画面流。页面将自动重试。"
+        ? "可以返回设置，改用画面流。3 秒后自动重试。"
         : "请确认 " +
-            host.selectedOptions[0].textContent +
-            " 的 " +
-            appName() +
-            " 已开启 CDP。可切换其他应用，或等待自动重试。",
+            route.deviceName +
+            " 仍在线，并已共享 " +
+            route.appName +
+            "。3 秒后自动重试。",
     );
     retryTimer = setTimeout(connect, 3000);
   };
 }
-$("#retry").onclick = $("#pause").onclick = () => choose();
+$("#again").onclick = connect;
+$("#retry").onclick = $("#pause").onclick = () => {
+  if (route) tabs.delete(tabId(route));
+  choose();
+};
 $("#full").onclick = () =>
   document.fullscreenElement
     ? document.exitFullscreen()
@@ -452,6 +475,7 @@ $("#keyboard").onclick = (e) => {
   form.hidden = !form.hidden;
   e.currentTarget.setAttribute("aria-pressed", !form.hidden);
   if (!form.hidden) $("#draft").focus();
+  else restore();
 };
 const mods = (e) =>
   Number(e.altKey) +
@@ -577,6 +601,4 @@ for (const [selector, key, vk] of [
   };
 }
 
-$("main").prepend(routes);
-updateChannels();
-window.addEventListener("load", init);
+window.addEventListener("load", () => choose());

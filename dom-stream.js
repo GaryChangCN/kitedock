@@ -7,7 +7,9 @@ function observeDocument(limit) {
   const ids = new WeakMap();
   let serial = 0;
   const skip =
-    /^(script|style|noscript|template|link|meta|base|iframe|object|embed|audio|video|source|track|foreignobject|animate.*|set)$/i;
+    /^(script|style|noscript|template|link|meta|base|audio|video|source|track|foreignobject|animate.*|set)$/i;
+  const previewNodes = new Set();
+  const previewTag = /^(iframe|object|embed|webview|canvas)$/i;
   const included = (n) =>
     n.nodeType === 3 || (n.nodeType === 1 && !skip.test(n.localName));
   const id = (n) => {
@@ -205,6 +207,7 @@ function observeDocument(limit) {
       for (const n of r.removedNodes)
         if (!n.isConnected && ids.has(n)) {
           function forget(node) {
+            previewNodes.delete(node);
             ids.delete(node);
             sources.delete(node);
             queue.delete(node);
@@ -277,6 +280,67 @@ function observeDocument(limit) {
     }
     return styles.join("\n");
   };
+  // Never load a frame, file, or plugin in the controller. Keep its layout
+  // slot inert and describe only visible regions of the shared main window.
+  let lastRegions = "[]",
+    nextCheck = 0,
+    regionRevision = 0;
+  function previewRegions(force) {
+    if (!force && performance.now() < nextCheck) return;
+    nextCheck = performance.now() + 500;
+    const regions = [];
+    for (const el of previewNodes) {
+      if (regions.length >= 6) break;
+      if (
+        !el.isConnected ||
+        !ids.has(el) ||
+        el.checkVisibility?.({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        }) === false
+      )
+        continue;
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      left = Math.max(0, Math.ceil(left));
+      top = Math.max(0, Math.ceil(top));
+      right = Math.min(innerWidth, Math.floor(right));
+      bottom = Math.min(innerHeight, Math.floor(bottom));
+      if (right - left < 48 || bottom - top < 36) continue;
+      for (
+        let parent = el.parentElement;
+        parent;
+        parent = parent.parentElement
+      ) {
+        const css = getComputedStyle(parent);
+        if (css.overflowX === "visible" && css.overflowY === "visible")
+          continue;
+        const box = parent.getBoundingClientRect();
+        if (css.overflowX !== "visible") {
+          left = Math.max(left, Math.ceil(box.left));
+          right = Math.min(right, Math.floor(box.right));
+        }
+        if (css.overflowY !== "visible") {
+          top = Math.max(top, Math.ceil(box.top));
+          bottom = Math.min(bottom, Math.floor(box.bottom));
+        }
+      }
+      if (right - left < 48 || bottom - top < 36) continue;
+      regions.push([
+        ids.get(el),
+        left,
+        top,
+        right - left,
+        bottom - top,
+        scrollX + left,
+        scrollY + top,
+        devicePixelRatio,
+      ]);
+    }
+    const encoded = JSON.stringify(regions);
+    if (lastRegions === encoded) return;
+    lastRegions = encoded;
+    return regions.map(([key, ...rect]) => [key, ++regionRevision, ...rect]);
+  }
   let first = true,
     w,
     h,
@@ -284,6 +348,7 @@ function observeDocument(limit) {
     closed = false;
   function close() {
     closed = true;
+    previewNodes.clear();
     queue.clear();
     document.removeEventListener("load", imageChanged, true);
     document.removeEventListener("error", imageChanged, true);
@@ -311,7 +376,15 @@ function observeDocument(limit) {
         throw Error("Refresh document");
       clearTimeout(expiry);
       expiry = setTimeout(close, 30000);
+      const geometryChanged =
+        first ||
+        dirty.size ||
+        scrolled.size ||
+        innerWidth !== w ||
+        innerHeight !== h;
+      const regions = geometryChanged ? undefined : previewRegions(resuming);
       if (
+        regions === undefined &&
         !first &&
         !selectionDirty &&
         !hoverDirty &&
@@ -335,6 +408,29 @@ function observeDocument(limit) {
         sent.add(key);
         if (n.nodeType === 3) rows.push([key, "#", n.data]);
         else {
+          if (previewTag.test(n.localName)) {
+            previewNodes.add(n);
+            const css = getComputedStyle(n);
+            const style = [
+              "width",
+              "height",
+              "display",
+              "position",
+              "top",
+              "left",
+              "right",
+              "bottom",
+              "margin",
+              "flex",
+              "vertical-align",
+              "box-sizing",
+              "visibility",
+            ]
+              .map((k) => k + ":" + css.getPropertyValue(k))
+              .join(";");
+            rows.push([key, "div", [["style", style]], [], false]);
+            return key;
+          }
           if (n instanceof HTMLImageElement) trackImage(n, key, packet);
           const children = [];
           for (const c of n.childNodes)
@@ -361,6 +457,8 @@ function observeDocument(limit) {
       for (const n of scrolled)
         if (ids.has(n) && n.isConnected)
           offsets.push([id(n), n.scrollLeft, n.scrollTop]);
+      const previews = geometryChanged ? previewRegions(true) : regions;
+      if (previews) packet.previews = previews;
       // Resolve references only after new nodes have received IDs.
       packet.selection = selectedRange();
       if (hoverDirty || first || dirty.size || scrolled.size)
@@ -433,6 +531,7 @@ export function domStream(cdp, client, onSize) {
     }
     if (message?.type === "images" && message.version === 1) {
       enabled = true;
+      previewEnabled = message.previews === 1;
       client.off("message", enableImages);
     }
   }
@@ -489,6 +588,57 @@ export function domStream(cdp, client, onSize) {
   }
   // Drain independently of DOM reads. A slow image must not block typing.
   let deferred, pendingPatch;
+  let previewEnabled = false,
+    regions = [],
+    capturing = false,
+    nextCapture = 0,
+    cursor = 0;
+  // Clip coordinates are computed on the host, never supplied by the viewer.
+  async function capturePreview() {
+    if (
+      !previewEnabled ||
+      !active() ||
+      capturing ||
+      !regions.length ||
+      Date.now() < nextCapture
+    )
+      return;
+    const region = regions[cursor++ % regions.length];
+    const { key, revision, clip } = region;
+    capturing = true;
+    nextCapture = Date.now() + 300;
+    try {
+      const { data } = await rpc("Page.captureScreenshot", {
+        format: "webp",
+        quality: 87,
+        clip,
+        fromSurface: true,
+        captureBeyondViewport: true,
+      });
+      if (
+        !active() ||
+        !regions.includes(region) ||
+        client.bufferedAmount >= 512 * 1024 ||
+        !data ||
+        data.length > Math.ceil(maxBytes / 3) * 4
+      )
+        return;
+      const body = Buffer.from(data, "base64");
+      if (!body.length || body.length > maxBytes) return;
+      const hash = createHash("sha256").update(body).digest();
+      if (region.hash?.equals(hash)) return;
+      region.hash = hash;
+      const header = Buffer.alloc(headerSize);
+      header.writeUInt32BE(key + 0x80000000);
+      header.writeUInt32BE(revision, 4);
+      hash.copy(header, 8);
+      client.send(Buffer.concat([header, body]));
+    } catch {
+      // An unsupported or closing preview must not break the main DOM stream.
+    } finally {
+      capturing = false;
+    }
+  }
   async function pump() {
     if (busy || !enabled || !queued) return;
     busy = true;
@@ -532,6 +682,47 @@ export function domStream(cdp, client, onSize) {
     }
   }
   function deliver(packet) {
+    if (packet.previews) {
+      regions = [];
+      for (const [
+        key,
+        revision,
+        left,
+        top,
+        width,
+        height,
+        x,
+        y,
+        dpr = 1,
+      ] of packet.previews) {
+        if (
+          ![left, top, width, height, x, y].every(Number.isFinite) ||
+          width < 1 ||
+          height < 1 ||
+          left < 0 ||
+          top < 0 ||
+          left + width > packet.width ||
+          top + height > packet.height
+        )
+          continue;
+        regions.push({
+          key,
+          revision,
+          clip: {
+            x,
+            y,
+            width,
+            height,
+            scale: Math.min(
+              1,
+              2048 / (Math.max(1, dpr) * Math.max(width, height)),
+            ),
+          },
+        });
+      }
+      packet.previews = packet.previews.map((rect) => rect.slice(0, 6));
+      nextCapture = cursor = 0;
+    }
     onSize(packet.width, packet.height);
     client.send(JSON.stringify(packet));
     if (packet.images) queued = true;
@@ -561,7 +752,10 @@ export function domStream(cdp, client, onSize) {
           if (paused) pendingPatch = packet;
           else deliver(packet);
         }
-        if (active()) pump();
+        if (active()) {
+          pump();
+          capturePreview();
+        }
       }
       if (active())
         timer = setTimeout(
