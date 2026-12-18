@@ -1,0 +1,170 @@
+import { createHash, randomBytes } from "node:crypto";
+
+export const random = () => randomBytes(32).toString("base64url");
+export const digest = (value) =>
+  createHash("sha256").update(value).digest("base64url");
+const sessionName = "__Host-am_session";
+const stateName = "__Host-am_state";
+const cookie = (name, value, seconds) =>
+  name +
+  "=" +
+  value +
+  "; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=" +
+  seconds;
+function read(req, name) {
+  return (req.headers.cookie || "")
+    .split(/; */)
+    .find((s) => s.startsWith(name + "="))
+    ?.slice(name.length + 1);
+}
+
+export function settings(env) {
+  const origin = env.PUBLIC_ORIGIN;
+  if (
+    !origin ||
+    !/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(origin) ||
+    new URL(origin).origin !== origin
+  )
+    throw Error(
+      "Set PUBLIC_ORIGIN to a canonical https origin without a trailing slash",
+    );
+  const owners = new Set(
+    (env.GITHUB_ALLOWED_IDS || "").split(",").map((id) => id.trim()),
+  );
+  if (
+    ![...owners].every((id) => /^[1-9]\d{0,19}$/.test(id)) ||
+    !env.GITHUB_CLIENT_ID?.trim() ||
+    !env.GITHUB_CLIENT_SECRET?.trim()
+  )
+    throw Error(
+      "GitHub OAuth credentials and allowed numeric IDs are required",
+    );
+  const keys = new Map();
+  for (const item of (env.DEVICE_KEYS || "").split(",")) {
+    const pair = /^([a-z0-9_-]{1,40}):([\w-]{43})$/.exec(item.trim());
+    if (!pair || keys.has(pair[1]) || [...keys.values()].includes(pair[2]))
+      throw Error("Invalid or duplicate DEVICE_KEYS");
+    keys.set(pair[1], pair[2]);
+  }
+  return {
+    origin,
+    host: new URL(origin).host,
+    owners,
+    keys,
+    client: env.GITHUB_CLIENT_ID,
+    secret: env.GITHUB_CLIENT_SECRET,
+  };
+}
+
+async function github(config, code, verifier) {
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({
+      client_id: config.client,
+      client_secret: config.secret,
+      code,
+      redirect_uri: config.origin + "/auth/callback",
+      code_verifier: verifier,
+    }),
+  });
+  if (!response.ok) throw Error();
+  const { access_token } = await response.json();
+  if (!access_token) throw Error();
+  const user = await fetch("https://api.github.com/user", {
+    headers: {
+      Authorization: "Bearer " + access_token,
+      "User-Agent": "agent-mirror",
+    },
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!user.ok) throw Error();
+  return String((await user.json()).id);
+}
+
+export function auth(config, identify = github) {
+  const states = new Map(),
+    sessions = new Map();
+  const find = (req) => sessions.get(read(req, sessionName));
+  function revoke(key) {
+    const s = sessions.get(key);
+    sessions.delete(key);
+    if (s) for (const ws of s.sockets) ws.close(4003, "Session ended");
+  }
+  function sweep() {
+    const now = Date.now();
+    for (const [k, s] of states) if (now >= s.expires) states.delete(k);
+    for (const [k, s] of sessions) if (now >= s.expires) revoke(k);
+  }
+  async function handle(req, res, path) {
+    const deny = () => res.writeHead(403).end("Access denied");
+    const redirect = (Location, cookies) =>
+      res.writeHead(303, { Location, "Set-Cookie": cookies }).end();
+    if (req.method === "POST" && path === "/auth/logout") {
+      if (req.headers.origin !== config.origin) return deny();
+      revoke(read(req, sessionName));
+      res.setHeader("Set-Cookie", cookie(sessionName, "", 0));
+      return res.writeHead(204).end();
+    }
+    if (req.method !== "GET") return deny();
+    if (path === "/auth/login") {
+      sweep();
+      if (states.size >= 1024) return res.writeHead(429).end();
+      const state = random(),
+        verifier = random(),
+        binding = random();
+      states.set(state, { binding, verifier, expires: Date.now() + 300000 });
+      const params = new URLSearchParams({
+        client_id: config.client,
+        redirect_uri: config.origin + "/auth/callback",
+        scope: "",
+        state,
+        code_challenge: digest(verifier),
+        code_challenge_method: "S256",
+      });
+      return redirect(
+        "https://github.com/login/oauth/authorize?" + params,
+        cookie(stateName, binding, 300),
+      );
+    }
+    if (path !== "/auth/callback") return deny();
+    const params = new URL(req.url, config.origin).searchParams;
+    const state = params.get("state"),
+      code = params.get("code"),
+      saved = states.get(state);
+    if (
+      !code ||
+      !saved ||
+      saved.expires <= Date.now() ||
+      read(req, stateName) !== saved.binding
+    )
+      return deny();
+    states.delete(state);
+    let owner;
+    try {
+      owner = await identify(config, code, saved.verifier);
+    } catch {
+      return deny();
+    }
+    if (!config.owners.has(owner)) return deny();
+    revoke(read(req, sessionName));
+    const id = random();
+    if (sessions.size >= 128) revoke(sessions.keys().next().value);
+    sessions.set(id, { expires: Date.now() + 8 * 3600000, sockets: new Set() });
+    return redirect("/", [
+      cookie(stateName, "", 0),
+      cookie(sessionName, id, 8 * 3600),
+    ]);
+  }
+  return {
+    handle,
+    sweep,
+    session(req) {
+      const s = find(req);
+      return s?.expires > Date.now() ? s : undefined;
+    },
+  };
+}

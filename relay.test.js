@@ -1,0 +1,260 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout as wait } from "node:timers/promises";
+import http from "node:http";
+import { WebSocket, WebSocketServer } from "ws";
+import { relay } from "./relay.js";
+import { start } from "./client.js";
+import { random, digest } from "./auth.js";
+
+const key = random(),
+  origin = "https://mirror.example.org";
+const env = {
+  PUBLIC_ORIGIN: origin,
+  GITHUB_ALLOWED_IDS: "123",
+  GITHUB_CLIENT_SECRET: random(),
+  GITHUB_CLIENT_ID: "example",
+  DEVICE_KEYS: "pc:" + digest(key),
+};
+test("relay refuses insecure or incomplete configuration", () => {
+  for (const patch of [
+    { PUBLIC_ORIGIN: "http://mirror.example.org" },
+    { GITHUB_ALLOWED_IDS: "" },
+    { GITHUB_ALLOWED_IDS: "*" },
+    { DEVICE_KEYS: "" },
+    { GITHUB_CLIENT_SECRET: "" },
+    { DEVICE_KEYS: "pc:" + digest(key) + ",box:" + digest(key) },
+  ])
+    assert.throws(() => relay({ ...env, ...patch }));
+});
+
+async function fixture(t) {
+  let challenge;
+  const server = relay(env, async (cfg, code, verifier) => {
+    assert.equal(digest(verifier), challenge);
+    return code === "allowed" ? "123" : "999";
+  });
+  server.prependListener("upgrade", (req) => {
+    if (req.headers.host === host) req.headers.host = "mirror.example.org";
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const host = "127.0.0.1:" + server.address().port;
+  const pool = [];
+  t.after(() => {
+    for (const ws of pool) ws.terminate();
+    server.closeAllConnections();
+    server.close();
+  });
+  function request(path, cookie = "", method = "GET", source = origin) {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        "http://" + host + path,
+        {
+          method,
+          headers: {
+            Host: "mirror.example.org",
+            Cookie: cookie,
+            Origin: source,
+          },
+        },
+        (res) => {
+          let text = "";
+          res.on("data", (buf) => (text += buf));
+          res.on("end", () =>
+            resolve({ status: res.statusCode, text, headers: res.headers }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  }
+  async function begin() {
+    const { headers, status } = await request("/auth/login");
+    assert.equal(status, 303);
+    const url = new URL(headers.location);
+    assert.equal(url.origin, "https://github.com");
+    assert.equal(url.searchParams.get("scope"), "");
+    challenge = url.searchParams.get("code_challenge");
+    assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+    return {
+      path: "/auth/callback?state=" + url.searchParams.get("state") + "&code=",
+      cookie: headers["set-cookie"][0].split(";")[0],
+    };
+  }
+  async function login() {
+    const { path, cookie } = await begin();
+    const answer = await request(path + "allowed", cookie);
+    assert.equal(answer.status, 303);
+    const set = answer.headers["set-cookie"][1];
+    assert.match(set, /Secure; HttpOnly; SameSite=Lax/);
+    return set.split(";")[0];
+  }
+  const dial = (path, headers = {}) => {
+    const ws = new WebSocket("ws://" + host + path, {
+      headers: { host: "mirror.example.org", ...headers },
+    });
+    pool.push(ws);
+    return ws;
+  };
+  return { request, begin, login, dial, host };
+}
+test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => {
+  const { request, begin, login } = await fixture(t);
+  assert.equal((await request("/api/devices")).status, 401);
+  assert.match((await request("/")).text, /auth\/login/);
+  const { path, cookie } = await begin();
+  assert.equal((await request(path + "allowed")).status, 403);
+  assert.equal((await request(path + "denied", cookie)).status, 403);
+  assert.equal((await request(path + "allowed", cookie)).status, 403);
+  const token = await login();
+  assert.equal(
+    (await request("/auth/logout", token, "POST", "https://attacker.example"))
+      .status,
+    403,
+  );
+  assert.equal((await request("/api/devices", token)).text, "[]");
+  assert.equal((await request("/auth/logout", token, "POST")).status, 204);
+  assert.equal((await request("/api/devices", token)).status, 401);
+});
+test(
+  "authenticated relay binds app, browser and one-time stream ticket",
+  { timeout: 6000 },
+  async (t) => {
+    const { request, login, dial } = await fixture(t);
+    const cookie = await login(),
+      headers = { Origin: origin, Cookie: cookie };
+    const device = { Authorization: "Bearer " + key, "X-Mirror-Device": "pc" };
+    const agent = dial("/agent", device);
+    await once(agent, "open");
+    agent.send(JSON.stringify([{ id: "codex", online: true }]));
+    for (
+      let i = 0;
+      i < 30 && (await request("/api/devices", cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    assert.equal(
+      JSON.parse((await request("/api/devices", cookie)).text)[0].id,
+      "pc",
+    );
+    const path = "/mirror/pc/codex/dom";
+    async function rejects(path, headers) {
+      const [error] = await once(dial(path, headers), "error");
+      assert.match(error.message, /403/);
+    }
+    await rejects(path, { Origin: origin });
+    await rejects(path, { ...headers, Origin: "https://attacker.example" });
+    await rejects("/mirror/pc/dsh/dom", headers);
+    await rejects("/mirror/pc/codex/raw", headers);
+    await rejects("/agent", { ...device, Authorization: "Bearer " + random() });
+    await rejects("/stream", device);
+    const pending = once(agent, "message");
+    const viewer = dial(path, headers);
+    await once(viewer, "open");
+    const { ticket } = JSON.parse((await pending)[0]);
+    const pairing = { ...device, "X-Mirror-Ticket": ticket };
+    const remote = dial("/stream", pairing);
+    await once(remote, "open");
+    await rejects("/stream", pairing);
+    const packet = once(viewer, "message");
+    remote.send("dom patch");
+    assert.equal((await packet)[0].toString(), "dom patch");
+    const control = once(remote, "message");
+    viewer.send("control");
+    assert.equal((await control)[0].toString(), "control");
+    const ended = once(viewer, "close");
+    await request("/auth/logout", cookie, "POST");
+    assert.equal((await ended)[0], 4003);
+  },
+);
+
+test(
+  "real CLI transport forwards frames and DOM, blocks raw methods",
+  { timeout: 8500 },
+  async (t) => {
+    // Bind the test origin to an ephemeral loopback listener.
+    const app = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await once(app, "listening");
+    const methods = [];
+    app.on("connection", (ws) => {
+      let first = true;
+      ws.on("message", (raw) => {
+        const { id, method } = JSON.parse(raw);
+        methods.push(method);
+        const results = {
+          "Page.getFrameTree": { frameTree: { frame: { id: "frame" } } },
+          "Page.createIsolatedWorld": { executionContextId: 1 },
+          "Runtime.evaluate": { result: { objectId: "observer" } },
+          "Runtime.callFunctionOn": {
+            result: {
+              value: first
+                ? { type: "dom", root: 1, width: 10, height: 10, rows: [] }
+                : null,
+            },
+          },
+        };
+        if (method === "Runtime.callFunctionOn") first = false;
+        ws.send(JSON.stringify({ id, result: results[method] || {} }));
+        if (method === "Page.startScreencast")
+          ws.send(
+            JSON.stringify({
+              method: "Page.screencastFrame",
+              params: {
+                data: "cG5n",
+                metadata: { deviceWidth: 10, deviceHeight: 10 },
+                sessionId: 3,
+              },
+            }),
+          );
+      });
+    });
+    t.after(() => {
+      for (const ws of app.clients) ws.terminate();
+      app.close();
+    });
+    const { dial, login, request, host } = await fixture(t);
+    const stop = start({
+      url: "ws://" + host,
+      id: "pc",
+      key,
+      apps: [{ id: "dsh", label: "DeepSeek Harness" }],
+      resolve: async () => "ws://127.0.0.1:" + app.address().port,
+      log: () => {},
+    });
+    t.after(stop);
+    const cookie = await login();
+    for (
+      let i = 0;
+      i < 60 && (await request("/api/devices", cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    const connect = (mode) =>
+      dial("/mirror/pc/dsh/" + mode, { Cookie: cookie, Origin: origin });
+    const frames = connect("frames");
+    const png = await new Promise((resolve, reject) => {
+      frames.on("error", reject);
+      frames.on("message", (b, binary) => {
+        if (binary) resolve(b.toString());
+      });
+    });
+    assert.equal(png, "png");
+    frames.send(JSON.stringify({ method: "Page.navigate" }));
+    frames.send(JSON.stringify({ type: "text", text: "ok" }));
+    for (let i = 0; i < 40 && !methods.includes("Input.insertText"); i++)
+      await wait(10);
+    assert.ok(methods.includes("Input.insertText"));
+    assert.ok(!methods.includes("Page.navigate"));
+    const replaced = once(frames, "close");
+    const dom = connect("dom");
+    const patch = once(dom, "message");
+    assert.equal((await replaced)[0], 4001);
+    assert.equal(JSON.parse((await patch)[0]).type, "dom");
+    const ended = once(dom, "close");
+    stop();
+    await ended;
+  },
+);

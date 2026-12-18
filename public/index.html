@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Agent Mirror</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body class="folded">
+    <button
+      id="expand"
+      title="展开工具栏"
+      aria-label="展开工具栏"
+      aria-controls="toolbar"
+      aria-expanded="false"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m5 9 7 6 7-6" />
+      </svg>
+    </button>
+    <header id="toolbar">
+      <div class="brand">
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="15" rx="4" />
+          <rect x="9" y="11" width="19" height="14" rx="4" /></svg
+        ><strong>Agent <span>Mirror</span></strong>
+      </div>
+      <div id="routes">
+        <label
+          ><span>电脑</span
+          ><select id="host" aria-label="电脑"></select
+        ></label>
+        <label
+          ><span>应用</span
+          ><select id="app" aria-label="应用"></select
+        ></label>
+        <div id="channels" role="group" aria-label="控制通道">
+          <button data-mode="frames" aria-pressed="false">画面流</button>
+          <button data-mode="dom" aria-pressed="true">DOM 流</button>
+        </div>
+      </div>
+      <div class="device">
+        <i></i><span id="state">连接中</span><span id="size"></span>
+      </div>
+      <nav>
+        <button id="logout" hidden title="退出 GitHub 登录">退出</button>
+        <button
+          id="selectText"
+          aria-pressed="false"
+          aria-label="本地选择文字"
+          title="本地选择文字，暂停远程操作"
+        >
+          <svg viewBox="0 0 24 24"><path d="M5 7V4h14v3M12 4v15m-4 0h8" /></svg>
+        </button>
+        <button id="zoom" title="切换实际大小" aria-label="切换实际大小">
+          1:1
+        </button>
+        <button id="keyboard" title="文本输入" aria-label="文本输入">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="3" />
+            <path
+              d="M6 9h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M6 12h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M9 15h6"
+            />
+          </svg>
+        </button>
+        <button id="pause" title="断开连接" aria-label="断开连接">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 5v14M16 5v14" stroke-width="3" />
+          </svg>
+        </button>
+        <button id="full" title="切换全屏" aria-label="切换全屏">
+          <svg viewBox="0 0 24 24">
+            <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" />
+          </svg>
+        </button>
+        <button
+          id="collapse"
+          title="收起工具栏"
+          aria-label="收起工具栏"
+          aria-controls="toolbar"
+          aria-expanded="true"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 15 7-6 7 6" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="viewport">
+        <div hidden id="surface" aria-label="远程窗口">
+          <iframe
+            hidden
+            sandbox="allow-same-origin"
+            tabindex="-1"
+            title="DOM 镜像"
+            src="/frame.html"
+          ></iframe>
+          <canvas hidden aria-label="实时画面"></canvas>
+          <span id="caret" hidden aria-hidden="true"></span>
+        </div>
+      </div>
+      <textarea
+        id="keys"
+        aria-label="远程键盘"
+        autocapitalize="off"
+        autocomplete="off"
+        spellcheck="false"
+      ></textarea>
+      <section>
+        <div class="pulse"></div>
+        <h2>正在连接桌面应用</h2>
+        <p></p>
+        <button id="retry" hidden>重新连接</button>
+      </section>
+    </main>
+    <form hidden>
+      <textarea
+        id="draft"
+        rows="2"
+        maxlength="32768"
+        placeholder="先点选 远端输入框，再在这里输入文字。插入后不会自动发送。"
+        aria-label="待插入文本"
+      ></textarea>
+      <button type="submit">插入文本</button>
+      <button type="button" id="enter" title="在远端按下回车">回车 ↵</button>
+      <button type="button" id="escape" title="在远端按下 Esc">Esc</button>
+    </form>
+  </body>
+</html>

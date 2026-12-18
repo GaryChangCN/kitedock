@@ -1,0 +1,14 @@
+node_modules/
+*.log
+.DS_Store
+.private/
+.env*
+!.env.example
+*.tgz
+*.key
+*.pem
+*.token
+.npmrc
+secrets/
+dist/
+coverage/

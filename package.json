@@ -1,0 +1,39 @@
+{
+  "name": "agent-mirror-cli",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "stop": "node stop.js",
+    "harness": "open -a \"DeepSeek Harness\" --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
+    "relay": "node relay.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.3"
+  },
+  "description": "Foreground desktop client for self-hosted Agent Mirror. Share selected local Codex or DeepSeek Harness windows with your authenticated browser.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GaryChangCN/agent-mirror.git"
+  },
+  "bin": {
+    "agent-mirror": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "session.js",
+    "bridge.js",
+    "devices.js",
+    "dom-stream.js",
+    "client.js"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "license": "UNLICENSED"
+}

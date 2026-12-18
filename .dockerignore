@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!auth.js
+!relay.js
+!public/
+!public/*.html
+!public/*.js
+!public/style.css
