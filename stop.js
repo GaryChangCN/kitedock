@@ -37,4 +37,4 @@ if (
   throw Error("服务身份不匹配，已取消停止操作");
 }
 process.kill(Number(pid), "SIGTERM");
-console.log("已停止 Harness Mirror，桌面应用继续运行。");
+console.log("已停止 KiteDock，桌面应用继续运行。");

@@ -1,6 +1,6 @@
 services:
   relay:
-    image: ${MIRROR_IMAGE:-ghcr.io/garychangcn/agent-mirror:0.1.0}
+    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.1.0}
     restart: unless-stopped
     init: true
     read_only: true

@@ -72,5 +72,5 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 server.listen(47831, "127.0.0.1", () =>
-  console.log("Harness Mirror  http://" + host),
+  console.log("KiteDock  http://" + host),
 );

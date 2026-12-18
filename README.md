@@ -1,4 +1,4 @@
-# Agent Mirror
+# KiteDock · 鸢坞
 
 浏览器访问自己电脑上运行的 Codex 或 DeepSeek Harness。电脑保留真实会话，NAS 负责 GitHub 登录、设备列表和连接转发。可切换电脑、应用、DOM 增量流和 PNG 画面流。桌面客户端在前台运行，通过出站 WSS 接入。云端不接收原始 CDP 指令。
 
@@ -8,7 +8,7 @@
 
 需要 Docker Compose v2、Cloudflare 托管的域名、GitHub 账号。支持 Linux amd64 和 arm64。无需在路由器开放端口。
 
-1. 下载 [compose.yaml](https://github.com/GaryChangCN/agent-mirror/blob/main/compose.yaml) 和 [.env.example](https://github.com/GaryChangCN/agent-mirror/blob/main/.env.example) 到同一私有目录。将后者复制为 `.env`，权限设为 600。
+1. 下载 [compose.yaml](https://github.com/GaryChangCN/kitedock/blob/main/compose.yaml) 和 [.env.example](https://github.com/GaryChangCN/kitedock/blob/main/.env.example) 到同一私有目录。将后者复制为 `.env`，权限设为 600。
 2. 在 [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) 创建隧道，配置一个独立的公开主机名（例如 `mirror.example.org`），服务地址填 `http://relay:8080`。将隧道令牌写入 `TUNNEL_TOKEN`，将 `PUBLIC_ORIGIN` 设为 `https://mirror.example.org`，末尾不带斜杠。保留原始 Host。不要对该域名启用强制缓存、脚本重写或请求内容日志。
 3. 在 [GitHub OAuth Apps](https://github.com/settings/developers) 注册自用应用。Homepage URL 填 `PUBLIC_ORIGIN` 的值。回调地址为同一来源下的 `/auth/callback`，例如 `https://mirror.example.org/auth/callback`。复制 Client ID 和生成的 Client Secret 到 `GITHUB_CLIENT_ID` 和 `GITHUB_CLIENT_SECRET`，无需开启 Device Flow。
 4. 运行 `gh api user --jq .id` 查询本人数字 ID，填入 `GITHUB_ALLOWED_IDS`。多人共享时以逗号分隔。不要填写用户名。空名单会阻止启动。
@@ -27,10 +27,10 @@ docker compose ps
 Node.js 22 或更新版本。客户端内置 macOS 发现规则。不同版本的应用可能禁用调试或更改页面地址。仅共享显式选择的应用，设备名使用不含个人信息的短别名。
 
 ```sh
-npm install --global agent-mirror-cli --registry=https://registry.npmjs.org
-mkdir -p ~/.agent-mirror
-chmod 700 ~/.agent-mirror
-agent-mirror --generate-key --device laptop --key-file ~/.agent-mirror/laptop.key
+npm install --global kitedock --registry=https://registry.npmjs.org
+mkdir -p ~/.kitedock
+chmod 700 ~/.kitedock
+kitedock --generate-key --device laptop --key-file ~/.kitedock/laptop.key
 ```
 
 若桌面应用未开启本地调试，先保存工作并正常退出目标应用，然后按需启动。绝不要将调试端口绑定到公网。已经运行的进程可能忽略新参数。
@@ -41,8 +41,8 @@ open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-por
 ```
 
 ```sh
-agent-mirror --server https://mirror.example.org --device laptop \
-  --key-file ~/.agent-mirror/laptop.key --apps dsh,codex
+kitedock --server https://mirror.example.org --device laptop \
+  --key-file ~/.kitedock/laptop.key --apps dsh,codex
 ```
 
 若只共享其中一个应用，把 `--apps` 设为 `dsh` 或 `codex`。按 Ctrl+C 停止。新增设备后刷新网页。客户端离线会重试，网页在标签隐藏时断开画面和输入，恢复时重新同步。点击暂停会保持断开。相同设备和应用同时仅允许一个控制页面，后来的页面会接管。
@@ -64,4 +64,4 @@ agent-mirror --server https://mirror.example.org --device laptop \
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.1.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `MIRROR_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.1.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

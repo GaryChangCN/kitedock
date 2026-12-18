@@ -3,8 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 export const random = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
   createHash("sha256").update(value).digest("base64url");
-const sessionName = "__Host-am_session";
-const stateName = "__Host-am_state";
+const sessionName = "__Host-kd_session";
+const stateName = "__Host-kd_state";
 const cookie = (name, value, seconds) =>
   name +
   "=" +
@@ -76,7 +76,7 @@ async function github(config, code, verifier) {
   const user = await fetch("https://api.github.com/user", {
     headers: {
       Authorization: "Bearer " + access_token,
-      "User-Agent": "agent-mirror",
+      "User-Agent": "kitedock",
     },
     redirect: "error",
     signal: AbortSignal.timeout(10000),

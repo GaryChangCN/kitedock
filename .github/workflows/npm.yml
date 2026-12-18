@@ -32,9 +32,9 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
           npm pack --ignore-scripts
-          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts ./agent-mirror-cli-*.tgz
-          "$RUNNER_TEMP/cli/node_modules/.bin/agent-mirror" --help
-          if npm view "agent-mirror-cli@$version" version >/dev/null 2>&1; then
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts ./kitedock-*.tgz
+          "$RUNNER_TEMP/cli/node_modules/.bin/kitedock" --help
+          if npm view "kitedock@$version" version >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish first version
@@ -43,7 +43,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           test -n "$NODE_AUTH_TOKEN"
-          npm publish ./agent-mirror-cli-*.tgz --access public --provenance --ignore-scripts
+          npm publish ./kitedock-*.tgz --access public --provenance --ignore-scripts
       - name: Publish using npm trusted publishing
         if: "!inputs.bootstrap && steps.package.outputs.published != 'true'"
         run: |
@@ -51,4 +51,4 @@ jobs:
             echo "::notice::Run this workflow with bootstrap checked for the first release."
             exit 0
           fi
-          npm publish ./agent-mirror-cli-*.tgz --access public --provenance --ignore-scripts
+          npm publish ./kitedock-*.tgz --access public --provenance --ignore-scripts

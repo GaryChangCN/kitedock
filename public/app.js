@@ -104,7 +104,7 @@ async function init() {
     return status(
       "等待电脑",
       "还没有电脑连接",
-      "在电脑上启动 agent-mirror，然后点重新连接。",
+      "在电脑上启动 kitedock，然后点重新连接。",
     );
   }
   host.replaceChildren();
@@ -158,7 +158,7 @@ function setFolded(folded) {
   }
   fit();
 }
-const toolbarKey = "harness.toolbar";
+const toolbarKey = "kitedock.toolbar";
 function toggleToolbar(folded) {
   setFolded(folded);
   if (live) keys.focus({ preventScroll: true });

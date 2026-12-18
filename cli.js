@@ -18,9 +18,9 @@ function main() {
     },
   });
   if (v.help || process.argv.length === 2) {
-    console.log(`Agent Mirror
-  agent-mirror --generate-key --device laptop --key-file laptop.key
-  agent-mirror --server https://mirror.example.org --device laptop --key-file laptop.key --apps dsh,codex
+    console.log(`KiteDock
+  kitedock --generate-key --device laptop --key-file laptop.key
+  kitedock --server https://mirror.example.org --device laptop --key-file laptop.key --apps dsh,codex
 
 Only enable apps you own and intend to share. Anyone admitted by this relay can control
 the selected windows. Use a trusted relay and a different key on each computer.

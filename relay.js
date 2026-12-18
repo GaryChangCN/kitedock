@@ -44,7 +44,7 @@ function device(req, config) {
 }
 function forward(src, dst) {
   src.on("message", (data, binary) => {
-    if (dst.readyState !== 1) return;
+    if (src.readyState !== 1 || dst.readyState !== 1) return;
     if (dst.bufferedAmount > 16 * 1024 * 1024)
       return dst.close(4011, "Backpressure");
     dst.send(data, { binary });
@@ -220,5 +220,5 @@ export function relay(env = process.env, identify) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   relay().listen(8080, "0.0.0.0", () =>
-    console.log("Agent Mirror relay ready"),
+    console.log("KiteDock relay ready"),
   );

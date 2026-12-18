@@ -24,12 +24,12 @@ jobs:
       - name: Pack and smoke test the CLI
         run: |
           npm pack --ignore-scripts
-          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts ./agent-mirror-cli-*.tgz
-          "$RUNNER_TEMP/cli/node_modules/.bin/agent-mirror" --help
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts ./kitedock-*.tgz
+          "$RUNNER_TEMP/cli/node_modules/.bin/kitedock" --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: agent-mirror-cli
-          path: agent-mirror-cli-*.tgz
+          name: kitedock
+          path: kitedock-*.tgz
           if-no-files-found: error
 
   image:
@@ -70,3 +70,15 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.list }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: Exercise the published image on loopback
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}:sha-$GITHUB_SHA"
+          docker run -d --name smoke --read-only --cap-drop ALL \
+            -p 127.0.0.1:8181:8080 -e PUBLIC_ORIGIN=https://example.org \
+            -e GITHUB_CLIENT_ID=test -e GITHUB_CLIENT_SECRET=test \
+            -e GITHUB_ALLOWED_IDS=1 -e DEVICE_KEYS=test:$(openssl rand -hex 32 | cut -c1-43) "$image"
+          trap 'docker logs smoke && docker rm -f smoke' EXIT
+          curl -fsS --retry 8 --retry-all-errors -H 'Host: example.org' http://127.0.0.1:8181/ | grep -q /auth/login
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' http://127.0.0.1:8181/api/devices)" = 401
