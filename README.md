@@ -36,6 +36,10 @@ docker compose -f compose.direct.yaml up -d
 
 两种部署都使用名为 kitedock-data 的 Compose 数据卷。迁移前停止旧 relay 并备份整个卷，新主机按原权限恢复到新项目的同名卷，保留原域名、OAuth 应用和白名单。确认旧实例停止后再切换 DNS。不要用 `docker compose down -v`，删除卷会丢失设备登记。更换域名需要同步修改 Microsoft 回调地址、PUBLIC_ORIGIN 并重新登录客户端。
 
+## 通过 GitHub Actions 更新服务器
+
+已运行 Compose 的 Linux 主机可选用 [Deploy relay](.github/workflows/deploy.yml) 更新 relay。支持 Azure OIDC 和 SSH，保留服务器上的登录配置和数据卷。发布后自动部署默认关闭。配置、手动触发、Agent 命令及回滚见 [部署指南](deploy/README.md)。
+
 ## 登录和连接电脑
 
 使用 Node.js 22 或更高版本。内置 macOS 应用发现规则。请先用 Microsoft 账号登录网页确认服务器可用。新加电脑无需修改白名单。新加账号时更新 `MICROSOFT_ALLOWED_IDS` 并重建 relay。
@@ -81,7 +85,7 @@ kitedock start --apps dsh,codex
 - 登录使用 Microsoft OIDC 授权码、一次性 state、nonce 和 PKCE。网页会话只保存在内存中，最长 8 小时。点退出立即撤销该会话并断开控制连接。服务重启也会清空会话。
 - 在网页工具栏选择「设备」，可查看本账号的在线和离线电脑、远程移除配对并断开现有控制连接。本机 `kitedock logout` 撤销配对并删除凭据。若已从网页移除，先运行 logout 清理本机凭据再 login。撤销网页登录不会撤销设备配对。
 - 旧版静态设备可继续通过 `DEVICE_KEYS` 和 `DEVICE_ACCESS` 显式授权。多用户模式必须给每台静态设备配置授权，格式为 `设备名:对象ID+对象ID`，多台设备用英文逗号分隔。迁移到 OAuth 后从环境中移除对应静态条目，保留数据库卷。不要分享密钥、令牌、部署文件或数据库。
-- TLS 在 Cloudflare 终止。Cloudflare、NAS 及其管理员处在信任边界内，可以接触明文。镜像可能包含文档中屏幕外的数据。不要共享终端日志、浏览器导出、部署目录或容器环境变量。使用独立的主机名，保护 Microsoft 和 Cloudflare 账号并启用多因素认证。
+- 直连时 TLS 在 Caddy 终止，隧道模式下在 Cloudflare 终止。终止 TLS 的服务和中继服务器管理员可以接触明文。镜像可能包含文档中屏幕外的数据。不要共享终端日志、浏览器导出、部署目录或容器环境变量。使用独立的主机名，保护 Microsoft 和 Cloudflare 账号并启用多因素认证。
 - 调试端口可能让本机其他进程控制应用。使用完毕后正常退出并重新启动应用以关闭调试。客户端仅在前台运行，不安装后台服务。
 
 ## 开发与发布

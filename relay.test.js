@@ -99,6 +99,7 @@ async function fixture(t, overrides = {}, provider) {
     assert.equal(url.pathname, "/consumers/oauth2/v2.0/authorize");
     assert.equal(url.searchParams.get("scope"), "openid profile");
     assert.equal(url.searchParams.get("response_type"), "code");
+    assert.equal(url.searchParams.get("prompt"), "select_account");
     assert.equal(url.searchParams.get("client_id"), clientId);
     assert.ok(url.searchParams.get("nonce")?.length >= 32);
     challenge = url.searchParams.get("code_challenge");

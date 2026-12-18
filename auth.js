@@ -130,6 +130,8 @@ export function auth(config, identify = identifyMicrosoft) {
         nonce,
         response_type: "code",
         response_mode: "query",
+        // A browser may already be signed into a different Microsoft account.
+        prompt: "select_account",
         state,
         code_challenge: digest(verifier),
         code_challenge_method: "S256",
