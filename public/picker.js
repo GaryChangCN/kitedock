@@ -1,8 +1,21 @@
 const $ = (s) => document.querySelector(s);
-const icons = {
-  device: "M4 4h16v12H4z M12 16v4 M8 20h8",
-  app: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
-};
+export function symbol(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "symbol " + id);
+  const path = document.createElementNS(ns, "path");
+  const glyphs = {
+    close: "M6 6l12 12M18 6 6 18",
+    device: "M5 4h14a2 2 0 012 2v10H3V6a2 2 0 012-2ZM2 19h20",
+    codex: "M6 7l5 5-5 5m7 0h5",
+    dsh: "M3 10c4-7 7 7 12 0l2-3M7 17l2-3c5-7 8 7 12 0",
+  };
+  path.setAttribute("d", glyphs[id] || glyphs.device);
+  svg.append(path);
+  return svg;
+}
 const streamName = (mode) => (mode === "dom" ? "DOM 流" : "画面流");
 
 function options(list, items, value, select, empty) {
@@ -21,11 +34,7 @@ function options(list, items, value, select, empty) {
     const b = document.createElement("button");
     b.value = id;
     b.setAttribute("aria-pressed", id === value);
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const path = document.createElementNS(svg.namespaceURI, "path");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    path.setAttribute("d", list.id === "hosts" ? icons.device : icons.app);
-    svg.append(path);
+    const svg = symbol(list.id === "hosts" ? "device" : id);
     const name = document.createElement("span"),
       status = document.createElement("small");
     name.textContent = label;
@@ -73,8 +82,14 @@ export function picker({ saved, save, launch, restore }) {
       app = apps.find((a) => a.id === draft.app);
     const online = devices.filter((h) => !h.offline).length;
     $("#computer").textContent = d?.label || "选择设备";
+    $("#presence").textContent = !d
+      ? "待连接"
+      : d.offline
+        ? "离线"
+        : "设备在线";
+    $("#presence").classList.toggle("online", !!d && !d.offline);
     $("#count").textContent = devices.length
-      ? online + " / " + devices.length + " 在线"
+      ? online + " 台在线 · 共 " + devices.length + " 台"
       : "";
     options(
       $("#hosts"),
@@ -84,7 +99,7 @@ export function picker({ saved, save, launch, restore }) {
         note: h.offline
           ? "离线"
           : h.apps.length
-            ? "在线 · " + h.apps.filter((a) => a.online).length + " 个可用应用"
+            ? h.apps.filter((a) => a.online).length + " 个应用可用"
             : "正在同步应用",
       })),
       draft.host,
@@ -128,14 +143,14 @@ export function picker({ saved, save, launch, restore }) {
     const valid = app?.online && app.channels.includes(draft.mode);
     const same = app && sameApp(app.id) && draft.mode === current.mode;
     const takeover = app?.busy && !sameApp(app.id);
-    start.disabled = !valid || !!error || !!same;
-    $("#start span").textContent = same
-      ? "当前连接"
-      : takeover
-        ? "接管控制"
-        : current
-          ? "确认切换"
-          : "开始控制";
+    start.hidden = !!same;
+    $("#cancel").textContent = same ? "返回桌面" : "取消";
+    start.disabled = !valid || !!error;
+    $("#start span").textContent = takeover
+      ? "接管控制"
+      : current
+        ? "确认切换"
+        : "开始控制";
     $("#hint").textContent =
       error ||
       (!app
@@ -145,7 +160,7 @@ export function picker({ saved, save, launch, restore }) {
           : takeover
             ? "接管后，另一页面会断开。"
             : same
-              ? "你正在控制这个应用。"
+              ? "选择其他应用或通道以切换连接。"
               : current
                 ? "当前桌面将保留在标签栏，切回时重新连接。"
                 : "将通过 " + streamName(draft.mode) + " 连接 " + app.label);

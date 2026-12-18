@@ -3,7 +3,7 @@ import { headerSize, imageCache, maxBytes } from "./public/images.js";
 
 // Executed only in a dedicated CDP isolated world. No page JS, event handlers
 // or executable HTML cross the connection. The client never supplies code.
-function observeDocument(limit) {
+export function observeDocument(limit) {
   const ids = new WeakMap();
   let serial = 0;
   const skip =
@@ -18,7 +18,15 @@ function observeDocument(limit) {
   };
   const dirty = new Set(),
     scrolled = new Set();
-  const mark = (e) => dirty.add(e.target);
+  // One outstanding read sleeps in the isolated world until the first
+  // change. A bounded wait also checks geometry-only layout changes.
+  let pendingRead;
+  const notify = () => pendingRead?.(true);
+  window.addEventListener("resize", notify);
+  const mark = (e) => {
+    dirty.add(e.target);
+    notify();
+  };
   const sources = new WeakMap();
   const queue = new Map();
   let revision = 0;
@@ -26,6 +34,7 @@ function observeDocument(limit) {
     if (!(target instanceof HTMLImageElement)) return;
     sources.delete(target);
     dirty.add(target);
+    notify();
   }
   document.addEventListener("load", imageChanged, true);
   document.addEventListener("error", imageChanged, true);
@@ -93,8 +102,10 @@ function observeDocument(limit) {
       bitmap.close();
     }
   }
-  const scroll = (e) =>
+  const scroll = (e) => {
     scrolled.add(e.target === document ? document.documentElement : e.target);
+    notify();
+  };
   document.addEventListener("scroll", scroll, true);
   document.addEventListener("input", mark, true);
   document.addEventListener("change", mark, true);
@@ -102,6 +113,7 @@ function observeDocument(limit) {
   let selectionDirty = true;
   const selectionChanged = () => {
     selectionDirty = true;
+    notify();
   };
   const selectionEvents = ["selectionchange", "focusin", "focusout"];
   for (const event of selectionEvents)
@@ -111,6 +123,7 @@ function observeDocument(limit) {
   let hoverDirty = true;
   const hoverChanged = () => {
     hoverDirty = true;
+    notify();
   };
   const hoverEvents = ["mouseover", "mouseout"];
   for (const event of hoverEvents)
@@ -220,6 +233,7 @@ function observeDocument(limit) {
           while (walk.nextNode()) forget(walk.currentNode);
         }
     }
+    notify();
   });
   observer.observe(document.documentElement, {
     subtree: true,
@@ -341,6 +355,7 @@ function observeDocument(limit) {
     lastRegions = encoded;
     return regions.map(([key, ...rect]) => [key, ++regionRevision, ...rect]);
   }
+  let lastCSS;
   let first = true,
     w,
     h,
@@ -348,6 +363,8 @@ function observeDocument(limit) {
     closed = false;
   function close() {
     closed = true;
+    pendingRead?.(false);
+    window.removeEventListener("resize", notify);
     previewNodes.clear();
     queue.clear();
     document.removeEventListener("load", imageChanged, true);
@@ -367,10 +384,11 @@ function observeDocument(limit) {
     takeImage,
     rasterize,
     pause() {
+      pendingRead?.(false);
       clearTimeout(expiry);
       expiry = setTimeout(close, 120000);
     },
-    read(resuming) {
+    read(resuming, wait = 0) {
       if (resuming) selectionDirty = hoverDirty = true;
       if (closed || !document.body || (!first && !ids.has(document.body)))
         throw Error("Refresh document");
@@ -392,8 +410,17 @@ function observeDocument(limit) {
         !scrolled.size &&
         w === innerWidth &&
         h === innerHeight
-      )
-        return null;
+      ) {
+        if (!wait) return null;
+        return new Promise((resolve) => {
+          const timeout = setTimeout(() => pendingRead?.(true), wait);
+          pendingRead = (changed) => {
+            pendingRead = null;
+            clearTimeout(timeout);
+            resolve(changed);
+          };
+        }).then((changed) => (changed && !closed ? this.read(false) : null));
+      }
       w = innerWidth;
       h = innerHeight;
       const rows = [],
@@ -446,8 +473,10 @@ function observeDocument(limit) {
         }
         return key;
       };
-      if (first || [...dirty].some((n) => document.head.contains(n)))
-        packet.css = css();
+      if (first || [...dirty].some((n) => document.head.contains(n))) {
+        const nextCSS = css();
+        if (nextCSS !== lastCSS) packet.css = lastCSS = nextCSS;
+      }
       if (first || dirty.has(document.documentElement))
         packet.html = attrs(document.documentElement);
       if (first) packet.root = visit(document.body);
@@ -532,6 +561,10 @@ export function domStream(cdp, client, onSize) {
     if (message?.type === "images" && message.version === 1) {
       enabled = true;
       previewEnabled = message.previews === 1;
+      if (active()) {
+        pump();
+        capturePreview();
+      }
       client.off("message", enableImages);
     }
   }
@@ -540,6 +573,7 @@ export function domStream(cdp, client, onSize) {
     if (paused || stopped || !objectId) return;
     paused = true;
     clearTimeout(timer);
+    clearTimeout(previewTimer);
     idleTimer = setTimeout(() => client.close(4008, "Idle"), 90000);
     invoke("function(){this.pause()}").catch(() => {
       if (!stopped) client.close(4012, "DOM interrupted");
@@ -550,6 +584,8 @@ export function domStream(cdp, client, onSize) {
     paused = false;
     clearTimeout(idleTimer);
     resume = serial;
+    nextCapture = 0;
+    stableFrames = 0;
     if (!reading) tick();
   }
   async function cachedResource(url) {
@@ -592,21 +628,45 @@ export function domStream(cdp, client, onSize) {
     regions = [],
     capturing = false,
     nextCapture = 0,
-    cursor = 0;
-  // Clip coordinates are computed on the host, never supplied by the viewer.
-  async function capturePreview() {
+    lastCapture = 0,
+    cursor = 0,
+    stableFrames = 0,
+    previewTimer;
+  function schedulePreview(ms) {
+    clearTimeout(previewTimer);
+    if (!active() || !previewEnabled || !regions.length) return;
+    previewTimer = setTimeout(capturePreview, ms);
+  }
+  function interact() {
     if (
-      !previewEnabled ||
       !active() ||
-      capturing ||
+      !previewEnabled ||
       !regions.length ||
-      Date.now() < nextCapture
+      stableFrames < 2 * regions.length
     )
       return;
+    // Wake a backed-off preview without making key repeats capture faster
+    // than an active preview, or postponing an already scheduled capture.
+    const now = Date.now();
+    const earlier = Math.max(lastCapture + 300, now + 80);
+    if (earlier >= nextCapture) return;
+    stableFrames = 0;
+    nextCapture = earlier;
+    schedulePreview(earlier - now);
+  }
+  // Clip coordinates are computed on the host, never supplied by the viewer.
+  async function capturePreview() {
+    if (!previewEnabled || !active() || capturing || !regions.length) return;
+    const remaining = nextCapture - Date.now();
+    if (remaining > 0 || client.bufferedAmount >= 512 * 1024) {
+      schedulePreview(Math.max(remaining, 100));
+      return;
+    }
     const region = regions[cursor++ % regions.length];
     const { key, revision, clip } = region;
     capturing = true;
-    nextCapture = Date.now() + 300;
+    lastCapture = Date.now();
+    nextCapture = lastCapture + 300;
     try {
       const { data } = await rpc("Page.captureScreenshot", {
         format: "webp",
@@ -626,7 +686,22 @@ export function domStream(cdp, client, onSize) {
       const body = Buffer.from(data, "base64");
       if (!body.length || body.length > maxBytes) return;
       const hash = createHash("sha256").update(body).digest();
-      if (region.hash?.equals(hash)) return;
+      if (region.hash?.equals(hash)) {
+        stableFrames++;
+        const rounds = Math.floor(stableFrames / regions.length);
+        if (rounds >= 2)
+          nextCapture =
+            Date.now() +
+            Math.max(
+              300,
+              Math.min(
+                1800 / regions.length,
+                300 * 2 ** Math.min(3, rounds - 1),
+              ),
+            );
+        return;
+      }
+      stableFrames = 0;
       region.hash = hash;
       const header = Buffer.alloc(headerSize);
       header.writeUInt32BE(key + 0x80000000);
@@ -637,6 +712,7 @@ export function domStream(cdp, client, onSize) {
       // An unsupported or closing preview must not break the main DOM stream.
     } finally {
       capturing = false;
+      schedulePreview(Math.max(0, nextCapture - Date.now()));
     }
   }
   async function pump() {
@@ -721,12 +797,14 @@ export function domStream(cdp, client, onSize) {
         });
       }
       packet.previews = packet.previews.map((rect) => rect.slice(0, 6));
-      nextCapture = cursor = 0;
+      nextCapture = cursor = stableFrames = 0;
+      clearTimeout(previewTimer);
     }
     onSize(packet.width, packet.height);
     client.send(JSON.stringify(packet));
     if (packet.images) queued = true;
   }
+  let consecutive = 0;
   async function tick() {
     if (reading || !active()) return;
     reading = true;
@@ -740,11 +818,16 @@ export function domStream(cdp, client, onSize) {
         }
         const serial = resume;
         resume = 0;
+        const started = Date.now();
         const { result } = await invoke(
-          "function(force){return this.read(force)}",
+          "function(force,wait){return this.read(force,wait)}",
           !!serial,
+          650,
         );
         if (stopped) return;
+        // Keep isolated edits responsive but coalesce sustained streams.
+        consecutive =
+          result.value && Date.now() - started < 15 ? consecutive + 1 : 0;
         if (result.value) {
           const packet = result.value;
           if (packet.root) packet.canPause = true;
@@ -754,13 +837,19 @@ export function domStream(cdp, client, onSize) {
         }
         if (active()) {
           pump();
-          capturePreview();
+          if (result.value?.previews || serial) capturePreview();
         }
       }
       if (active())
         timer = setTimeout(
           tick,
-          resume && client.bufferedAmount < 512 * 1024 ? 0 : 65,
+          client.bufferedAmount >= 512 * 1024
+            ? 65
+            : resume
+              ? 0
+              : consecutive > 6
+                ? 55
+                : 32,
         );
     } catch {
       if (!stopped) client.close(4012, "DOM interrupted");
@@ -794,6 +883,7 @@ export function domStream(cdp, client, onSize) {
     stopped = true;
     clearTimeout(idleTimer);
     clearTimeout(timer);
+    clearTimeout(previewTimer);
     client.off("message", enableImages);
     cache.clear();
     cdp.off("message", receive);
@@ -811,5 +901,5 @@ export function domStream(cdp, client, onSize) {
     }
     pending.clear();
   }
-  return { pause, wake, stop };
+  return { pause, wake, stop, interact };
 }

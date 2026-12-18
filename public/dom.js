@@ -26,6 +26,14 @@ export function mirrorDOM(frame) {
   const surface = frame.parentElement;
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
+  const nodeKeys = new WeakMap();
+  function discard(node) {
+    const key = nodeKeys.get(node);
+    if (key !== undefined) {
+      release(key);
+      nodes.delete(key);
+    }
+  }
   const images = imageCache();
   const previews = new Map();
   function clearPreviews() {
@@ -236,9 +244,10 @@ export function mirrorDOM(frame) {
           continue;
         else n = isSvg ? doc.createElementNS(svg, tag) : doc.createElement(tag);
         nodes.set(key, n);
+        nodeKeys.set(n, key);
       }
       if (tag === "#") {
-        n.data = attrs;
+        if (n.data !== attrs) n.data = attrs;
         continue;
       }
       attributes(n, attrs);
@@ -251,12 +260,14 @@ export function mirrorDOM(frame) {
         n.lastChild.remove();
       }
     }
-    if (orphaned.size)
-      for (const [key, n] of nodes)
-        if (!n.isConnected) {
-          release(key);
-          nodes.delete(key);
-        }
+    // Wait until all rows have been applied: a moved subtree may have
+    // been reattached by a later row in the same patch.
+    for (const root of orphaned) {
+      if (root.isConnected) continue;
+      discard(root);
+      const walk = doc.createTreeWalker(root);
+      while (walk.nextNode()) discard(walk.currentNode);
+    }
     if (p.previews) placePreviews(p);
     for (const [key, revision] of p.images || []) {
       release(key);
@@ -265,7 +276,7 @@ export function mirrorDOM(frame) {
     for (const [key, x, y] of p.offsets) nodes.get(key)?.scrollTo(x, y);
     if (p.hover) latestHover = p.hover;
     latestRange = p.selection;
-    paintHover();
+    if (p.hover || orphaned.size) paintHover();
     paintSelection();
     drawCaret(p);
   }

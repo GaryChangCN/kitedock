@@ -1,4 +1,4 @@
-import { picker } from "./picker.js";
+import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
 import { mirrorDOM } from "./dom.js";
@@ -41,9 +41,10 @@ const meter = latency((ms, timeout) => {
 function selectText(enabled) {
   reading = enabled;
   $("#selectText").setAttribute("aria-pressed", enabled);
-  $("#selectText").title = enabled
-    ? "回到远程操作"
-    : "本地选择文字，暂停远程操作";
+  $("#selectText").setAttribute(
+    "aria-label",
+    enabled ? "回到远程操作" : "本地选择文字，暂停远程操作",
+  );
   surface.classList.toggle("reading", enabled);
   if (live) $("#state").textContent = enabled ? "仅选文字" : "实时";
   mirror?.select(enabled);
@@ -71,19 +72,27 @@ function renderTabs() {
   const list = $("#tabs");
   $("#workspace").hidden = !tabs.size;
   list.replaceChildren();
+  const apps = new Set();
+  list.classList.remove("duplicate");
   for (const [id, tab] of tabs) {
+    if (apps.has(tab.app)) list.classList.add("duplicate");
+    apps.add(tab.app);
     const row = document.createElement("div"),
       select = document.createElement("button"),
       remove = document.createElement("button");
     row.className = "tab";
-    select.textContent =
-      (tab.app === "dsh" ? "DSH" : tab.appName) + " · " + tab.deviceName;
+    const appLabel = document.createElement("strong"),
+      device = document.createElement("span");
+    appLabel.textContent = tab.app === "dsh" ? "DSH" : tab.appName;
+    device.textContent = tab.deviceName;
+    select.append(symbol(tab.app), appLabel, device);
+    select.setAttribute("aria-label", tab.appName + " · " + tab.deviceName);
     select.title =
       tab.deviceName + " · " + tab.appName + " · " + tab.streamName;
     select.setAttribute("aria-pressed", route === tab);
     select.onclick = () => jump(tab);
-    remove.textContent = "×";
-    remove.title = "关闭 " + select.textContent;
+    remove.append(symbol("close"));
+    remove.title = "关闭 " + tab.appName + " · " + tab.deviceName;
     remove.setAttribute("aria-label", remove.title);
     remove.onclick = () => {
       switching?.abort();
@@ -94,10 +103,20 @@ function renderTabs() {
     row.append(select, remove);
     list.append(row);
   }
-  list
-    .querySelector('[aria-pressed="true"]')
-    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  revealActiveTab();
 }
+function revealActiveTab() {
+  const tabs = $("#tabs");
+  const active = tabs.querySelector('[aria-pressed="true"]')?.parentElement;
+  if (!active) return;
+  const outer = tabs.getBoundingClientRect(),
+    inner = active.getBoundingClientRect();
+  if (inner.right > outer.right)
+    tabs.scrollLeft += inner.right - outer.right + 2;
+  else if (inner.left < outer.left)
+    tabs.scrollLeft -= outer.left - inner.left + 2;
+}
+new ResizeObserver(revealActiveTab).observe($("#tabs"));
 async function jump(tab) {
   switching?.abort();
   if (route === tab) return restore();
@@ -156,6 +175,10 @@ function launch(next) {
   renderTabs();
   $("#switch").title = route.deviceName + " · " + route.appName + " · 切换连接";
   $("#stream").textContent = route.streamName;
+  $(".channel-mark path").setAttribute(
+    "d",
+    mode === "dom" ? "M3 9h18M9 9v11" : "m10 9 5 3-5 3Z",
+  );
   setFolded(saved(toolbarKey, "open") === "folded");
   connect();
 }
@@ -234,11 +257,18 @@ function toggleToolbar(folded) {
 }
 $("#expand").onclick = () => toggleToolbar(false);
 $("#collapse").onclick = () => toggleToolbar(true);
+function labelZoom() {
+  const label = actual ? "适配窗口" : "按原始大小显示";
+  $("#zoom").setAttribute(
+    "aria-label",
+    live ? label + " · " + width + " × " + height : label,
+  );
+}
 function status(name, title = "", description = "", spin = false) {
   live = !title;
   document.body.classList.toggle("live", live);
   $("#state").textContent = name;
-  $("#size").textContent = live ? width + " × " + height : "";
+  labelZoom();
   $("section").hidden = live;
   $("h2").textContent = title;
   $("p").textContent = description;
@@ -396,12 +426,12 @@ function connect() {
         } catch {
           ws.close(4012, "Unable to render DOM");
         }
-        if (resized) $("#size").textContent = width + " × " + height;
+        if (resized) labelZoom();
         return;
       }
       ({ width, height, premultiplied } = packet);
       fit();
-      if (live) $("#size").textContent = width + " × " + height;
+      if (live) labelZoom();
       return;
     }
     if (mode === "dom") {
@@ -461,6 +491,13 @@ $("#retry").onclick = $("#pause").onclick = () => {
   if (route) tabs.delete(tabId(route));
   choose();
 };
+document.addEventListener("fullscreenchange", () => {
+  $("#full").setAttribute(
+    "aria-label",
+    document.fullscreenElement ? "退出全屏" : "进入全屏",
+  );
+  $("#full").setAttribute("aria-pressed", !!document.fullscreenElement);
+});
 $("#full").onclick = () =>
   document.fullscreenElement
     ? document.exitFullscreen()
@@ -469,6 +506,7 @@ $("#zoom").onclick = (e) => {
   actual = !actual;
   e.currentTarget.setAttribute("aria-pressed", actual);
   e.currentTarget.textContent = actual ? "适配" : "1:1";
+  labelZoom();
   fit();
 };
 $("#keyboard").onclick = (e) => {

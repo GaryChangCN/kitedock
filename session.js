@@ -177,7 +177,10 @@ export async function connect(client, { key, channel, open }) {
     const command = input(m, width, height);
     if (command) {
       call(...command);
-      if (m.type !== "mouseMoved") lastInput = Date.now();
+      if (m.type !== "mouseMoved") {
+        lastInput = Date.now();
+        capture?.interact();
+      }
     }
   });
 }
