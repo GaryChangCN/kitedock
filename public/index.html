@@ -10,13 +10,13 @@
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
-  <body class="folded">
+  <body class="choosing">
     <button
       id="expand"
       title="展开工具栏"
       aria-label="展开工具栏"
       aria-controls="toolbar"
-      aria-expanded="false"
+      aria-expanded="true"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m5 9 7 6 7-6" />
@@ -36,22 +36,50 @@
           /></svg
         ><strong>Kite<span>Dock</span></strong>
       </div>
-      <div id="routes">
-        <label
-          ><span>电脑</span
-          ><select id="host" aria-label="电脑"></select
-        ></label>
-        <label
-          ><span>应用</span
-          ><select id="app" aria-label="应用"></select
-        ></label>
-        <div id="channels" role="group" aria-label="控制通道">
-          <button data-mode="frames" aria-pressed="false">画面流</button>
-          <button data-mode="dom" aria-pressed="true">DOM 流</button>
+      <div id="routes" aria-label="连接设置">
+        <div class="picker-only intro">
+          <h1>连接桌面</h1>
+          <button id="refresh" title="刷新设备列表">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6" /></svg
+            >刷新
+          </button>
         </div>
+        <label>
+          <span><b class="picker-only">1</b>设备</span>
+          <select id="host" aria-label="设备" disabled></select>
+        </label>
+        <label>
+          <span><b class="picker-only">2</b>应用</span>
+          <select id="app" aria-label="应用" disabled></select>
+        </label>
+        <div class="picker-only mode-label"><b>3</b>控制通道</div>
+        <div id="channels" role="group" aria-label="控制通道">
+          <button data-mode="dom" aria-pressed="true">
+            <svg class="picker-only" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M3 9h18M9 9v11" />
+            </svg>
+            DOM 流<small class="picker-only">文字清晰 · 节省流量</small>
+          </button>
+          <button data-mode="frames" aria-pressed="false">
+            <svg class="picker-only" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="m10 9 5 3-5 3Z" />
+            </svg>
+            画面流<small class="picker-only">完整画面 · 兼容性好</small>
+          </button>
+        </div>
+        <div class="picker-only" id="hint" role="status">正在查找在线设备…</div>
+        <button class="picker-only" id="start" disabled>
+          开始控制
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12h16m-6-6 6 6-6 6" />
+          </svg>
+        </button>
       </div>
       <div class="device">
-        <i></i><span id="state">连接中</span><span id="size"></span>
+        <i></i><span id="state">未连接</span><span id="size"></span>
       </div>
       <nav>
         <button id="manage" hidden title="管理已配对电脑">设备</button>
@@ -67,7 +95,11 @@
         <button id="zoom" title="切换实际大小" aria-label="切换实际大小">
           1:1
         </button>
-        <button id="keyboard" title="文本输入" aria-label="文本输入">
+        <button
+          id="keyboard"
+          title="打开本地输入框，支持中文输入法"
+          aria-label="文本输入"
+        >
           <svg viewBox="0 0 24 24">
             <rect x="2" y="5" width="20" height="14" rx="3" />
             <path
@@ -75,7 +107,7 @@
             />
           </svg>
         </button>
-        <button id="pause" title="断开连接" aria-label="断开连接">
+        <button id="pause" title="断开并返回连接设置" aria-label="断开连接">
           <svg viewBox="0 0 24 24">
             <path d="M8 5v14M16 5v14" stroke-width="3" />
           </svg>
@@ -115,15 +147,18 @@
       <textarea
         id="keys"
         aria-label="远程键盘"
+        rows="1"
+        wrap="off"
+        tabindex="-1"
         autocapitalize="off"
         autocomplete="off"
         spellcheck="false"
       ></textarea>
-      <section>
+      <section hidden role="status">
         <div class="pulse"></div>
         <h2>正在连接桌面应用</h2>
         <p></p>
-        <button id="retry" hidden>重新连接</button>
+        <button id="retry">返回连接设置</button>
       </section>
     </main>
     <form hidden>
@@ -131,7 +166,7 @@
         id="draft"
         rows="2"
         maxlength="32768"
-        placeholder="先点选 远端输入框，再在这里输入文字。插入后不会自动发送。"
+        placeholder="可用拼音输入。点击插入文本后，内容会写入远端输入框，不会自动发送。"
         aria-label="待插入文本"
       ></textarea>
       <button type="submit">插入文本</button>

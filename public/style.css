@@ -138,11 +138,18 @@ canvas {
   position: fixed;
   top: 55px;
   left: 2px;
-  opacity: 0;
+  width: min(220px, calc(100vw - 8px));
+  height: 32px;
+  overflow: hidden;
+  resize: none;
   pointer-events: none;
-  width: 1px;
-  height: 1px;
-  padding: 0;
+  padding: 5px 6px;
+  line-height: 22px;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  outline: none;
+  z-index: 2;
   border: none;
   font-size: 16px;
 }
@@ -586,4 +593,198 @@ main:not(:has(#keys:focus)) #caret,
   overflow-wrap: anywhere;
   line-height: 1.6;
   color: #29489a;
+}
+
+#keys.composing {
+  color: #163870;
+  caret-color: #3157c6;
+  background: white;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px #8eaeea,
+    0 4px 16px #1a34622b;
+}
+body:not(.choosing) .picker-only,
+.choosing #viewport,
+.choosing #keys,
+.choosing #toolbar .device,
+.choosing nav button:not(#manage, #logout) {
+  display: none;
+}
+.choosing #toolbar {
+  padding: 0 clamp(14px, 4vw, 40px);
+  min-height: 56px;
+}
+.choosing #toolbar nav {
+  width: auto;
+  gap: 8px;
+}
+.choosing #toolbar nav button {
+  width: auto;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.choosing .brand,
+.choosing .brand strong {
+  display: flex;
+}
+.choosing main {
+  display: flex;
+  padding: clamp(14px, 4vh, 42px) 14px;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 4%, #e4edff, transparent 72%), #f5f7fa;
+}
+.choosing #routes {
+  display: flex;
+  width: min(100%, 460px);
+  margin: auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  padding: clamp(20px, 5vw, 34px);
+  background: white;
+  border: 1px solid #dde4f0;
+  border-radius: 22px;
+  box-shadow: 0 18px 60px #2239630e;
+}
+.intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.intro h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+#refresh {
+  gap: 6px;
+  background: transparent;
+  color: #365dc1;
+  padding: 0 6px;
+}
+#refresh:hover {
+  background: #eff3fa;
+}
+#refresh svg {
+  width: 16px;
+}
+.choosing #routes label {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+}
+.choosing #routes label span,
+.mode-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #30405c;
+  font-size: 14px;
+  font-weight: 550;
+}
+.choosing #routes b {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font: 600 12px system-ui;
+  background: #edf2ff;
+  color: #365dc1;
+}
+.choosing #routes select {
+  height: 44px;
+  width: 100%;
+  max-width: none;
+  padding: 0 10px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+.choosing #channels {
+  margin-top: -11px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0;
+  background: none;
+}
+.choosing #channels button {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 7px;
+  height: auto;
+  padding: 16px 4px;
+  border: 1px solid #dae1ec;
+  border-radius: 11px;
+  font-size: 15px;
+  color: #354463;
+}
+.choosing #channels button:hover {
+  border-color: #7296de;
+}
+.choosing #channels button[aria-pressed="true"] {
+  color: #254fb5;
+  background: #f1f6ff;
+  border-color: #4569db;
+  box-shadow: inset 0 0 0 0.5px #4569db;
+}
+.choosing #channels small {
+  grid-column: 1/-1;
+  font-size: clamp(10px, 3vw, 12px);
+  color: #596882;
+  font-weight: 400;
+}
+#start {
+  background: #365dc1;
+  color: white;
+  font-size: 16px;
+  height: 46px;
+  gap: 10px;
+  border-radius: 11px;
+}
+#start:not(:disabled):hover {
+  background: #254ba7;
+}
+#hint {
+  font-size: 13px;
+  color: #81511b;
+  text-align: center;
+  margin-bottom: -6px;
+}
+#hint.online {
+  color: #08775d;
+}
+#hint.online::before {
+  content: "";
+  display: inline-block;
+  background: #10a880;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 2px 0;
+}
+.syncing #surface {
+  pointer-events: none;
+}
+.syncing main::after {
+  content: "正在同步…";
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: #254ba7;
+  color: white;
+  animation: reveal 0.25s step-end;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

@@ -47,9 +47,9 @@ docker compose -f compose.direct.yaml up -d
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.5.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.6.0 --registry=https://registry.npmjs.org
 kitedock --version
-kitedock login --server https://mirror.example.org --device laptop
+kitedock login mirror.example.org --device laptop
 kitedock status
 ```
 
@@ -66,12 +66,19 @@ open -a "DeepSeek Harness" --args --remote-debugging-address=127.0.0.1 --remote-
 open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0
 ```
 
-```sh
-kitedock start --apps dsh,codex
+直接运行 `kitedock` 可交互式配对和选择应用。已配对的电脑也可以直接用下面任一命令，按 Ctrl+C 停止共享。旧命令 `kitedock login --server https://mirror.example.org` 和 `kitedock start --apps dsh,codex` 仍可用。
 
+```sh
+kitedock dsh     # 仅 DeepSeek Harness
+kitedock codex   # 仅 Codex
+kitedock all     # 同时共享两者
 ```
 
-若只共享其中一个应用，把 `--apps` 设为 `dsh` 或 `codex`。按 Ctrl+C 停止。新增设备后刷新网页。客户端离线会重试，网页在标签隐藏时断开画面和输入，恢复时重新同步。点击暂停会保持断开。相同设备和应用同时仅允许一个控制页面，后来的页面会接管。
+网页依次选择设备、应用、通道，点「开始控制」连接。相同设备和应用同时仅允许一个控制页面，开始控制会接管之前的连接。点暂停或更换目标返回设置，不会自动接管。新增设备后点击刷新。
+
+桌面浏览器点击远程输入框后可用本地拼音输入法选词，确认后才传输文字。触屏或浏览器输入不兼容时，展开工具栏点击键盘图标，在本地编辑后点「插入文本」。
+
+网页和客户端均为 0.6.0 及以上时，DOM 流在标签页隐藏后暂停画面、图片和输入，连接保留最多 90 秒。期间只保留心跳、设备状态上报和本地变更记录。回到前台时补发变化，短暂等待同步确认后才接受输入。超时、网络断开或文档失效会重新全量同步。画面流和旧客户端在标签页隐藏时直接断开，返回时重新连接。手动停止后不会自动恢复。
 
 ## 通道
 
@@ -92,4 +99,4 @@ kitedock start --apps dsh,codex
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.5.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.6.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

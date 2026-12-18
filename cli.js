@@ -3,9 +3,26 @@ import { parseArgs } from "node:util";
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
 import { start } from "./client.js";
-import { devices } from "./devices.js";
+import { createInterface } from "node:readline/promises";
+import { devices, catalog } from "./devices.js";
 import { login, logout, credentials, origin } from "./login.js";
 
+const interactive = process.stdin.isTTY && process.stdout.isTTY;
+async function ask(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await rl.question(question)).trim();
+  } finally {
+    rl.close();
+  }
+}
+async function pair(v) {
+  if (!v.server && interactive)
+    v.server = await ask("KiteDock server (e.g. mirror.example.org): ");
+  if (!v.server) throw Error();
+  if (!v.server.includes("://")) v.server = "https://" + v.server;
+  await login(v);
+}
 async function main() {
   const str = { type: "string" };
   const { values: v, positionals } = parseArgs({
@@ -29,32 +46,46 @@ async function main() {
     console.log(JSON.parse(metadata).version);
     return;
   }
-  const [command] = positionals;
-  if (v.help || process.argv.length === 2) {
+  const [command, ...args] = positionals;
+  if (v.help || (!interactive && process.argv.length === 2)) {
     console.log(`KiteDock
-  kitedock login --server https://mirror.example.org [--device laptop] [--no-open]
-  kitedock status
-  kitedock start --apps dsh,codex
+  kitedock                       Pair or select apps interactively
+  kitedock login mirror.example.org [--device laptop] [--no-open]
+  kitedock dsh                   Share DeepSeek Harness
+  kitedock codex                 Share Codex
+  kitedock all                   Share both apps
+  kitedock status                Check pairing and local app availability
   kitedock logout
   kitedock --version
 
-Use the one-time code to sign in with Microsoft. Each OS user can pair one server at a
-time. Only share apps you own and intend to control via a trusted relay.
 Run in the foreground. Ctrl+C stops sharing without removing the device.
+Only share apps you own via a trusted HTTPS relay.
+Also supported: login --server https://mirror.example.org, start --apps dsh,codex
 Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     return;
   }
-  if (positionals.length > 1) throw Error();
-  if (command === "login") return login(v);
+  if (command === "login") {
+    if (args.length > 1 || (args.length && v.server) || v.apps || v["key-file"])
+      throw Error();
+    return pair({ ...v, server: args[0] || v.server });
+  }
+  if (args.length) throw Error();
   if (command === "logout") return logout();
   if (command === "status") {
     const d = credentials();
-    console.log(
-      "Saved pairing: " + d.label + " · " + d.login + " · " + d.server,
-    );
+    console.log("Saved pairing: " + d.label + " · " + d.server);
+    const [local] = await catalog();
+    for (const a of local.apps)
+      console.log(
+        a.label +
+          (a.online ? " ready" : " unavailable (check local debugging)"),
+      );
     return;
   }
-  if (command && command !== "start") throw Error();
+  if (command && command !== "start") {
+    if (v.apps || !["dsh", "codex", "all"].includes(command)) throw Error();
+    v.apps = command === "all" ? "dsh,codex" : command;
+  }
   let d;
   if (v["key-file"]) {
     const file = v["key-file"],
@@ -77,9 +108,15 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     if (!/^[\w-]{43}$/.test(key)) throw Error();
     d = { id, key, label: id, server: origin(v.server) };
   } else {
-    if (v.server || v.device || v["generate-key"] || command !== "start")
-      throw Error();
-    d = credentials();
+    if (v.server || v.device || v["generate-key"]) throw Error();
+    try {
+      d = credentials();
+    } catch (error) {
+      if (error.code !== "ENOENT" || !interactive || command) throw error;
+      await pair(v);
+      if (process.exitCode) return;
+      d = credentials();
+    }
     if (d.provider !== "microsoft") {
       console.error(
         "This pairing predates Microsoft sign-in. Run kitedock logout and pair again.",
@@ -88,18 +125,24 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
       return;
     }
   }
+  if (v.apps === undefined && interactive) {
+    const choice = await ask(
+      "Share  1) DeepSeek Harness  2) Codex  3) Both  [1–3]: ",
+    );
+    if (!choice) return;
+    v.apps = new Map([
+      ["1", "dsh"],
+      ["2", "codex"],
+      ["3", "dsh,codex"],
+    ]).get(choice);
+  }
+  if (!v.apps) throw Error();
   const [local] = devices;
   const apps = [...new Set(v.apps.split(","))].map((name) =>
     local.apps.find((a) => a.id === name),
   );
   if (apps.some((a) => !a)) throw Error();
-  console.log(
-    "Sharing " +
-      d.label +
-      (d.login ? " for " + d.login : "") +
-      " via " +
-      d.server,
-  );
+  console.log("Sharing " + d.label + " via " + d.server);
   const stop = start({
     url: "wss://" + new URL(d.server).host,
     id: d.id,
@@ -110,7 +153,12 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 }
-main().catch(() => {
+main().catch((error) => {
+  if (error.code === "ENOENT") {
+    console.error("No pairing or key file found. Run kitedock login <server>.");
+    process.exitCode = 1;
+    return;
+  }
   console.error(
     "Check kitedock --help, your HTTPS server and ~/.kitedock/device.json. Run kitedock login first.",
   );

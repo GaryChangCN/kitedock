@@ -1,7 +1,7 @@
 const account = document.getElementById("account");
 const list = document.getElementById("computers");
 document.getElementById("login-command").textContent =
-  "kitedock login --server " + location.origin;
+  "kitedock login " + location.origin;
 async function load() {
   const response = await fetch("/api/paired");
   if (response.status === 403) return location.replace("/");

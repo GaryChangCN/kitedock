@@ -199,6 +199,8 @@ function observeDocument(limit) {
   const observer = new MutationObserver((records) => {
     for (const r of records) {
       dirty.add(r.target);
+      // Bound retained references if a busy app is left in the background.
+      if (dirty.size > 4096) return close();
       // A virtual list can detach elements and reuse the same objects later.
       for (const n of r.removedNodes)
         if (!n.isConnected && ids.has(n)) {
@@ -299,8 +301,14 @@ function observeDocument(limit) {
     close,
     takeImage,
     rasterize,
-    read() {
-      if (closed || !document.body) throw Error("Refresh document");
+    pause() {
+      clearTimeout(expiry);
+      expiry = setTimeout(close, 120000);
+    },
+    read(resuming) {
+      if (resuming) selectionDirty = hoverDirty = true;
+      if (closed || !document.body || (!first && !ids.has(document.body)))
+        throw Error("Refresh document");
       clearTimeout(expiry);
       expiry = setTimeout(close, 30000);
       if (
@@ -373,7 +381,12 @@ export function domStream(cdp, client, onSize) {
     objectId,
     frameId,
     timer,
-    stopped = false;
+    stopped = false,
+    paused = false,
+    reading = false,
+    resume = 0,
+    idleTimer;
+  const active = () => !paused && !stopped;
   const pending = new Map();
   function rpc(method, params) {
     return new Promise((resolve, reject) => {
@@ -424,6 +437,22 @@ export function domStream(cdp, client, onSize) {
     }
   }
   client.on("message", enableImages);
+  function pause() {
+    if (paused || stopped || !objectId) return;
+    paused = true;
+    clearTimeout(timer);
+    idleTimer = setTimeout(() => client.close(4008, "Idle"), 90000);
+    invoke("function(){this.pause()}").catch(() => {
+      if (!stopped) client.close(4012, "DOM interrupted");
+    });
+  }
+  function wake(serial) {
+    if (!paused || stopped) return;
+    paused = false;
+    clearTimeout(idleTimer);
+    resume = serial;
+    if (!reading) tick();
+  }
   async function cachedResource(url) {
     // Cross-origin <img> can taint a canvas. Only consult Chromium's loaded
     // image resources for this frame. Never fetch a URL on behalf of a peer.
@@ -459,17 +488,28 @@ export function domStream(cdp, client, onSize) {
     ).result.value;
   }
   // Drain independently of DOM reads. A slow image must not block typing.
+  let deferred, pendingPatch;
   async function pump() {
     if (busy || !enabled || !queued) return;
     busy = true;
     try {
-      while (!stopped && client.bufferedAmount < 512 * 1024) {
+      while (active() && client.bufferedAmount < 512 * 1024) {
         queued = false;
-        const job = (await invoke("function(){return this.takeImage()}")).result
-          .value;
+        const job =
+          deferred ??
+          (await invoke("function(){return this.takeImage()}")).result.value;
+        deferred = null;
         if (stopped || !job) break;
         queued = true;
+        if (paused) {
+          deferred = job;
+          break;
+        }
         const data = job.url ? await cachedResource(job.url) : job.data;
+        if (paused && data) {
+          deferred = { key: job.key, revision: job.revision, data };
+          break;
+        }
         if (stopped || !data) continue;
         const body = Buffer.from(data, "base64");
         if (!body.length || body.length > maxBytes) continue;
@@ -491,23 +531,47 @@ export function domStream(cdp, client, onSize) {
       busy = false;
     }
   }
+  function deliver(packet) {
+    onSize(packet.width, packet.height);
+    client.send(JSON.stringify(packet));
+    if (packet.images) queued = true;
+  }
   async function tick() {
+    if (reading || !active()) return;
+    reading = true;
     try {
-      if (stopped) return;
       if (client.bufferedAmount < 512 * 1024) {
-        const { result } = await invoke("function(){return this.read()}");
+        // A CDP read may have completed after pause. Apply it before the
+        // accumulated changes, otherwise later rows could reference missing IDs.
+        if (pendingPatch) {
+          deliver(pendingPatch);
+          pendingPatch = null;
+        }
+        const serial = resume;
+        resume = 0;
+        const { result } = await invoke(
+          "function(force){return this.read(force)}",
+          !!serial,
+        );
         if (stopped) return;
         if (result.value) {
           const packet = result.value;
-          onSize(packet.width, packet.height);
-          client.send(JSON.stringify(packet));
-          if (packet.images) queued = true;
+          if (packet.root) packet.canPause = true;
+          if (serial) packet.resumed = serial;
+          if (paused) pendingPatch = packet;
+          else deliver(packet);
         }
-        pump();
+        if (active()) pump();
       }
-      timer = setTimeout(tick, 65);
+      if (active())
+        timer = setTimeout(
+          tick,
+          resume && client.bufferedAmount < 512 * 1024 ? 0 : 65,
+        );
     } catch {
       if (!stopped) client.close(4012, "DOM interrupted");
+    } finally {
+      reading = false;
     }
   }
   async function start() {
@@ -532,8 +596,9 @@ export function domStream(cdp, client, onSize) {
     }
   }
   start();
-  return () => {
+  function stop() {
     stopped = true;
+    clearTimeout(idleTimer);
     clearTimeout(timer);
     client.off("message", enableImages);
     cache.clear();
@@ -551,5 +616,6 @@ export function domStream(cdp, client, onSize) {
       task.reject(Error("Closed"));
     }
     pending.clear();
-  };
+  }
+  return { pause, wake, stop };
 }

@@ -182,9 +182,7 @@ export async function login(v) {
   console.log(
     "Paired " +
       d.label +
-      " with " +
-      d.login +
-      ". Nothing is shared until you run kitedock start --apps dsh,codex",
+      ". Choose what to share with kitedock dsh, kitedock codex or kitedock all.",
   );
 }
 export async function logout() {

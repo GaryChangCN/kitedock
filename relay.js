@@ -14,6 +14,7 @@ const files = new Map(
   [
     "index.html",
     "app.js",
+    "keyboard.js",
     "style.css",
     "frame.html",
     "dom.js",

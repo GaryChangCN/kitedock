@@ -1,3 +1,4 @@
+import { bindKeyboard } from "./keyboard.js";
 import { mirrorDOM } from "./dom.js";
 import { renderer } from "./renderer.js";
 const $ = (s) => document.querySelector(s);
@@ -41,7 +42,7 @@ function selectText(enabled) {
     $("#keyboard").setAttribute("aria-pressed", "false");
     keys.blur();
   }
-  $("#keyboard").disabled = enabled;
+  $("#keyboard").disabled = enabled || !live;
 }
 $("#selectText").onclick = () => selectText(!reading);
 
@@ -53,74 +54,102 @@ function updateChannels() {
   for (const b of channels)
     b.setAttribute("aria-pressed", b.dataset.mode === mode);
 }
-function selectHost(preferred) {
+const routes = $("#routes");
+const start = $("#start");
+function choose(message = "") {
+  disconnect();
+  document.body.classList.add("choosing");
+  $("main").prepend(routes);
+  $("section").hidden = true;
+  setFolded(false);
+  updateChannels();
+  const online = app.selectedOptions[0]?.dataset.online === "true";
+  start.disabled = !online;
+  $("#hint").textContent =
+    message ||
+    (online
+      ? "应用在线，可以开始控制"
+      : devices.length
+        ? "应用未连接。请在电脑上启动共享后刷新。"
+        : "暂无在线设备。请在电脑上运行 kitedock 后刷新。");
+  $("#hint").classList.toggle("online", online && !message);
+}
+function selectHost(preferredApp) {
   app.replaceChildren();
   const device = devices.find((d) => d.id === host.value);
-  for (const item of device.apps) {
+  const apps = device?.apps || [];
+  for (const item of apps) {
     const opt = new Option(
       item.label + (item.online ? "" : " · 未连接"),
       item.id,
     );
     opt.dataset.label = item.label;
+    opt.dataset.online = item.online;
     app.add(opt);
   }
-  app.value = (
-    device.apps.find((a) => a.id === preferred) ||
-    device.apps.find((a) => a.online) ||
-    device.apps[0]
-  ).id;
+  app.disabled = !apps.length;
+  const preferred = preferredApp || saved("mirror.app." + host.value, "");
+  app.value =
+    (
+      apps.find((a) => a.id === preferred && a.online) ||
+      apps.find((a) => a.online) ||
+      apps[0]
+    )?.id || "";
+  choose();
 }
-function changeRoute() {
-  keys.value = "";
-  composing = false;
-  click = null;
-  gesture = null;
-
-  save("mirror.host", host.value);
-  save("mirror.app." + host.value, app.value);
-  connect();
-}
-host.onchange = () => {
-  selectHost(saved("mirror.app." + host.value, ""));
-  changeRoute();
-};
-app.onchange = changeRoute;
+host.onchange = () => selectHost();
+app.onchange = () => choose();
 for (const b of channels)
   b.onclick = () => {
-    if (mode === b.dataset.mode && live) return;
+    if ($("#refresh").disabled || mode === b.dataset.mode) return;
     mode = b.dataset.mode;
-    save("mirror.mode", mode);
-    updateChannels();
-    connect();
+    choose();
   };
-async function init() {
-  const response = await fetch("/api/devices");
-  if (response.status === 401) return location.replace("/");
-  if (!response.ok) throw Error("Relay unavailable");
-  $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "microsoft";
-  $("#manage").hidden = $("#logout").hidden;
-  const user = response.headers.get("X-KiteDock-User");
-  if (user) {
-    $("#logout").title = "退出 Microsoft 账号 " + user;
-    $("#logout").setAttribute("aria-label", $("#logout").title);
-  }
-  devices = await response.json();
-  if (!devices.length) {
-    setFolded(false);
-    return status(
-      "等待电脑",
-      "暂无可用电脑",
-      "请确认账号已获设备授权，在电脑上启动 kitedock 后重新连接。",
-    );
-  }
-  host.replaceChildren();
-  for (const device of devices) host.add(new Option(device.label, device.id));
-  host.value =
-    devices.find((d) => d.id === saved("mirror.host", ""))?.id || devices[0].id;
-  selectHost(saved("mirror.app." + host.value, ""));
-  updateChannels();
+start.onclick = () => {
+  if (start.disabled) return;
+  save("mirror.host", host.value);
+  save("mirror.app." + host.value, app.value);
+  save("mirror.mode", mode);
+  document.body.classList.remove("choosing");
+  $("#toolbar").insertBefore(routes, $(".device"));
+  setFolded(saved(toolbarKey, "folded") !== "open");
   connect();
+};
+async function init() {
+  $("#refresh").disabled = host.disabled = app.disabled = start.disabled = true;
+  $("#hint").textContent = "正在获取设备列表…";
+  try {
+    const response = await fetch("/api/devices", {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 401) return location.replace("/");
+    if (!response.ok) throw Error("Relay unavailable");
+    $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "microsoft";
+    $("#manage").hidden = $("#logout").hidden;
+    const user = response.headers.get("X-KiteDock-User");
+    if (user) {
+      $("#logout").title = "退出 Microsoft 账号 " + user;
+      $("#logout").setAttribute("aria-label", $("#logout").title);
+    }
+    devices = await response.json();
+    const previousApp = app.value;
+    const previous = host.value || saved("mirror.host", "");
+    host.replaceChildren();
+    for (const device of devices) host.add(new Option(device.label, device.id));
+    host.disabled = !devices.length;
+    host.value =
+      devices.find((d) => d.id === previous)?.id || devices[0]?.id || "";
+    selectHost(previous === host.value ? previousApp : undefined);
+  } catch {
+    devices = [];
+    host.replaceChildren();
+    app.replaceChildren();
+    choose("获取设备列表失败，请刷新重试。");
+  } finally {
+    $("#refresh").disabled = false;
+  }
 }
+$("#refresh").onclick = init;
 let socket,
   retryTimer,
   live = false,
@@ -129,13 +158,26 @@ let socket,
   height,
   gesture,
   click,
-  composing = false;
+  deadline,
+  idleTimer,
+  pausedAt = 0,
+  serial = 0,
+  awaiting = 0,
+  canPause = false,
+  refocus = false;
 function send(message) {
-  if (!reading && live && socket.readyState === WebSocket.OPEN)
+  if (
+    !document.hidden &&
+    !pausedAt &&
+    !awaiting &&
+    !reading &&
+    live &&
+    socket?.readyState === WebSocket.OPEN
+  )
     socket.send(JSON.stringify(message));
 }
 function fit() {
-  if (!width || !height) return;
+  if (!width || !height || document.body.classList.contains("choosing")) return;
   const pad = parseFloat(getComputedStyle(view).padding) * 2;
   const scale = actual
     ? 1
@@ -176,11 +218,6 @@ function toggleToolbar(folded) {
 }
 $("#expand").onclick = () => toggleToolbar(false);
 $("#collapse").onclick = () => toggleToolbar(true);
-try {
-  if (localStorage.getItem(toolbarKey) === "open") setFolded(false);
-} catch {
-  // Start folded by default.
-}
 function status(name, title = "", description = "", spin = false) {
   live = !title;
   document.body.classList.toggle("live", live);
@@ -190,18 +227,23 @@ function status(name, title = "", description = "", spin = false) {
   $("h2").textContent = title;
   $("p").textContent = description;
   $(".pulse").hidden = !spin;
-  $("#retry").hidden = spin || live;
+  $("#retry").hidden = live;
   $("#pause").disabled = !live;
   $("#selectText").disabled = !live;
+  $("#keyboard").disabled = !live || reading;
   surface.hidden = !live;
   canvas.hidden = !live || mode !== "frames";
   frame.hidden = !live || mode !== "dom";
   if (live) {
+    clearTimeout(deadline);
     const opt = app.selectedOptions[0];
     opt.textContent = opt.dataset.label;
   }
   if (!live) {
-    gesture = null;
+    gesture = click = null;
+    keyboard.reset();
+    form.hidden = true;
+    $("#keyboard").setAttribute("aria-pressed", "false");
     selectText(false);
     keys.blur();
     display.clear();
@@ -210,14 +252,46 @@ function status(name, title = "", description = "", spin = false) {
   }
 }
 let autoResume = false;
+function suspend() {
+  if (!socket || pausedAt) return;
+  refocus = document.activeElement === keys;
+  keyboard.reset();
+  keys.blur();
+  gesture = click = null;
+  if (live && canPause && socket.readyState === WebSocket.OPEN) {
+    clearTimeout(deadline);
+    awaiting = 0;
+    pausedAt = Date.now();
+    socket.send('{"type":"pause"}');
+    idleTimer = setTimeout(coldResume, 90000);
+  } else coldResume();
+}
+function coldResume() {
+  disconnect();
+  if (document.hidden) autoResume = true;
+  else connect();
+}
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && socket) {
-    disconnect();
-    autoResume = true;
-  } else if (!document.hidden && autoResume) {
-    autoResume = false;
-    connect();
-  }
+  if (document.hidden) return suspend();
+  if (autoResume) return connect();
+  if (!pausedAt) return;
+  clearTimeout(idleTimer);
+  if (socket?.readyState !== WebSocket.OPEN || Date.now() - pausedAt >= 90000)
+    return coldResume();
+  pausedAt = 0;
+  awaiting = ++serial;
+  $("#state").textContent = "同步中";
+  document.body.classList.add("syncing");
+  socket.send(JSON.stringify({ type: "resume", serial }));
+  deadline = setTimeout(coldResume, 4000);
+});
+window.addEventListener("pagehide", () => {
+  if (!socket) return;
+  disconnect();
+  autoResume = true;
+});
+window.addEventListener("pageshow", () => {
+  if (autoResume && !document.hidden) connect();
 });
 $("#manage").onclick = () => location.assign("/devices.html");
 $("#logout").onclick = async () => {
@@ -235,27 +309,30 @@ $("#logout").onclick = async () => {
   } catch {}
   status("退出失败", "未能注销，请再次尝试");
 };
-function disconnect(replaced = false) {
+function disconnect() {
   autoResume = false;
   clearTimeout(retryTimer);
+  clearTimeout(deadline);
+  clearTimeout(idleTimer);
+  document.body.classList.remove("syncing");
+  canPause = false;
+  pausedAt = awaiting = 0;
   socket?.close();
   socket = null;
-  status(
-    "已断开",
-    replaced ? "已在另一页面接管" : "已断开画面与输入",
-    "桌面应用仍在运行。",
-  );
+  status("已断开", "已断开画面与输入");
 }
 function connect() {
   if (!host.value || !app.value) return;
+  disconnect();
   if (document.hidden) {
     autoResume = true;
     return;
   }
-  autoResume = false;
-  clearTimeout(retryTimer);
-  socket?.close();
   status("连接中", "正在连接 " + appName(), "", true);
+  deadline = setTimeout(
+    () => choose("连接超时，请刷新设备列表或尝试另一通道。"),
+    20000,
+  );
   const target = host.value + "/" + app.value;
   if (selected !== target) {
     if (selected) drafts.set(selected, $("#draft").value);
@@ -276,14 +353,23 @@ function connect() {
         width = packet.width;
         height = packet.height;
         if (!live || resized) fit();
-        if (!live) status("实时");
         try {
           if (packet.root) {
             mirror?.clear();
+            canPause = packet.canPause === true;
             mirror = mirrorDOM(frame);
             ws.send('{"type":"images","version":1}');
           }
           mirror.apply(packet);
+          if (!live) status("实时");
+          if (awaiting && packet.resumed === awaiting) {
+            clearTimeout(deadline);
+            awaiting = 0;
+            document.body.classList.remove("syncing");
+            $("#state").textContent = reading ? "仅选文字" : "实时";
+            if (refocus && !reading) keys.focus({ preventScroll: true });
+          }
+          positionKeys();
         } catch {
           ws.close(4012, "Unable to render DOM");
         }
@@ -313,6 +399,8 @@ function connect() {
         if (!live) status("实时");
       }
       frame.close();
+    } catch {
+      ws.close(4011, "Frame unavailable");
     } finally {
       if (ws === socket && ws.readyState === 1) ws.send('{"type":"ack"}');
     }
@@ -327,7 +415,10 @@ function connect() {
           if (r.status === 401) location.replace("/");
         })
         .catch(() => {});
-    if (e.code === 4001) return disconnect(true);
+    if (e.code === 4001)
+      return choose("另一页面已接管。点击开始控制可重新接管。");
+    disconnect();
+    if (document.hidden || e.code === 4008) return coldResume();
     if (e.code === 4010) {
       const opt = app.selectedOptions[0];
       opt.textContent = opt.dataset.label + " · 未连接";
@@ -346,8 +437,7 @@ function connect() {
     retryTimer = setTimeout(connect, 3000);
   };
 }
-$("#retry").onclick = () => location.reload();
-$("#pause").onclick = () => disconnect();
+$("#retry").onclick = $("#pause").onclick = () => choose();
 $("#full").onclick = () =>
   document.fullscreenElement
     ? document.exitFullscreen()
@@ -368,6 +458,21 @@ const mods = (e) =>
   2 * Number(e.ctrlKey) +
   4 * Number(e.metaKey) +
   8 * Number(e.shiftKey);
+const keyboard = bindKeyboard(keys, send, mods);
+function positionKeys(x, y) {
+  if (keyboard.isComposing()) return;
+  if (x == null) {
+    const caret = $("#caret");
+    if (mode !== "dom" || caret.hidden || document.activeElement !== keys)
+      return;
+    ({ left: x, top: y } = caret.getBoundingClientRect());
+  }
+  keys.style.left =
+    Math.max(4, Math.min(x - 6, innerWidth - keys.offsetWidth - 4)) + "px";
+  keys.style.top =
+    Math.max(4, Math.min(y - 5, innerHeight - keys.offsetHeight - 4)) + "px";
+}
+view.addEventListener("scroll", () => positionKeys());
 const clamp = (x) => Math.max(0, Math.min(1, x));
 function point(e) {
   const r = surface.getBoundingClientRect();
@@ -382,7 +487,7 @@ function mouse(type, e, button = "none", buttons = 0, clickCount = 0) {
 }
 surface.oncontextmenu = (e) => e.preventDefault();
 surface.onpointerdown = (e) => {
-  if (!e.isPrimary || !live) return;
+  if (!e.isPrimary || !live || reading || pausedAt || awaiting) return;
   e.preventDefault();
   surface.setPointerCapture(e.pointerId);
   const touch = e.pointerType === "touch";
@@ -396,6 +501,8 @@ surface.onpointerdown = (e) => {
       : 1;
   gesture = { touch, button, count, x: e.clientX, y: e.clientY };
   if (!touch) {
+    if (keyboard.isComposing()) keys.blur();
+    positionKeys(e.clientX, e.clientY);
     keys.focus({ preventScroll: true });
     mouse("mousePressed", e, button, e.buttons, count);
   }
@@ -452,37 +559,9 @@ surface.onwheel = (e) => {
 const text = (value) => {
   if (value) send({ type: "text", text: value });
 };
-keys.oncompositionstart = () => {
-  composing = true;
-};
-keys.oncompositionend = () => {
-  composing = false;
-  flush();
-};
-function flush() {
-  if (composing) return;
-  text(keys.value);
-  keys.value = "";
-}
-keys.oninput = flush;
-keys.onkeydown = keys.onkeyup = (e) => {
-  if (composing || e.isComposing || e.keyCode === 229 || e.key === "Dead")
-    return;
-  if ((e.metaKey || e.ctrlKey) && e.code === "KeyV") return;
-  if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) return;
-  e.preventDefault();
-  send({
-    type: e.type === "keydown" ? "keyDown" : "keyUp",
-    key: e.key,
-    code: e.code,
-    vk: e.keyCode,
-    modifiers: mods(e),
-    repeat: e.repeat,
-  });
-};
 form.onsubmit = (e) => {
   e.preventDefault();
-  if (!live || reading) return;
+  if (!live || reading || awaiting || pausedAt) return;
   text($("#draft").value);
   $("#draft").value = "";
   keys.focus({ preventScroll: true });
@@ -498,8 +577,6 @@ for (const [selector, key, vk] of [
   };
 }
 
-window.addEventListener("load", () =>
-  init().catch(() =>
-    status("离线", "无法获取设备列表", "请检查本机服务并刷新网页。"),
-  ),
-);
+$("main").prepend(routes);
+updateChannels();
+window.addEventListener("load", init);

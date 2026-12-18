@@ -5,7 +5,8 @@ import { domStream } from "./dom-stream.js";
 const sessions = new Map();
 export async function connect(client, { key, channel, open }) {
   const dom = channel === "dom";
-  let stopDOM;
+  let capture,
+    paused = false;
   client.on("error", () => client.terminate());
   let url;
   try {
@@ -81,7 +82,7 @@ export async function connect(client, { key, channel, open }) {
   client.on("close", () => {
     clearInterval(fallback);
     if (sessions.get(key) === client) sessions.delete(key);
-    stopDOM?.();
+    capture?.stop();
     cdp.close();
   });
   cdp.on("error", () => cdp.terminate());
@@ -91,7 +92,7 @@ export async function connect(client, { key, channel, open }) {
     // Harness rendering behind the browser without raising the native window.
     call("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (dom) {
-      stopDOM = domStream(cdp, client, (w, h) => {
+      capture = domStream(cdp, client, (w, h) => {
         width = w;
         height = h;
       });
@@ -134,6 +135,24 @@ export async function connect(client, { key, channel, open }) {
     try {
       m = JSON.parse(raw);
     } catch {
+      return;
+    }
+    if (capture && m?.type === "pause" && width && !paused) {
+      paused = true;
+      capture.pause();
+      call("Emulation.setFocusEmulationEnabled", { enabled: false });
+      return;
+    }
+    if (paused) {
+      if (
+        m?.type === "resume" &&
+        Number.isSafeInteger(m.serial) &&
+        m.serial > 0
+      ) {
+        paused = false;
+        call("Emulation.setFocusEmulationEnabled", { enabled: true });
+        capture.wake(m.serial);
+      }
       return;
     }
     if (m?.type === "ack" && frameID != null) {
