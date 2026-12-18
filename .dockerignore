@@ -7,3 +7,4 @@
 !public/*.html
 !public/*.js
 !public/style.css
+!pairing.js

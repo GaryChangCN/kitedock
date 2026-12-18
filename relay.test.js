@@ -29,7 +29,7 @@ test("relay refuses insecure or incomplete configuration", () => {
     assert.throws(() => relay({ ...env, ...patch }));
 });
 
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, provider) {
   let challenge;
   const server = relay(
     { ...env, ...overrides },
@@ -44,7 +44,11 @@ async function fixture(t, overrides = {}) {
         email: "alice@example.org",
       };
     },
+    provider,
   );
+  server.prependListener("request", (req) => {
+    if (req.headers.host === host) req.headers.host = "mirror.example.org";
+  });
   // Simulate the tunnel forwarding the public Host for the loopback CLI.
   server.prependListener("upgrade", (req) => {
     if (req.headers.host === host) req.headers.host = "mirror.example.org";
@@ -358,7 +362,7 @@ test("GitHub login allowlist ignores case and never matches display name or emai
   agent.ping();
   await once(agent, "pong");
   const list = await request("/api/devices", a);
-  assert.equal(list.headers["x-kitedock-user"], "alice");
+  assert.equal(list.headers["x-kitedock-user"], "Alice");
   assert.equal(JSON.parse(list.text)[0].id, "pc");
   assert.equal((await request("/api/devices", b)).text, "[]");
   const [error] = await once(
@@ -381,4 +385,156 @@ test("username mode refuses ambiguous, blank, wildcard or invalid accounts", () 
     );
   }
   assert.throws(() => relay({ ...env, GITHUB_ALLOWED_USERS: "alice" }));
+});
+
+import { authorize } from "./login.js";
+import { pairing } from "./pairing.js";
+import { settings } from "./auth.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+function fakeGitHub() {
+  let now = 0,
+    calls = 0;
+  return {
+    now: () => now,
+    sleep: async (ms) => {
+      now += ms;
+    },
+    begin: async () => ({
+      user_code: "ABCD-EFGH",
+      device_code: "private",
+      expires_in: 900,
+      interval: 5,
+    }),
+    poll: async (id, code) => {
+      assert.equal(code, "private");
+      if (++calls === 1) return { error: "slow_down" };
+      if (calls === 2) return { error: "authorization_pending" };
+      return { access_token: "test" };
+    },
+    profile: async () => ({ id: 123, login: "Alice" }),
+  };
+}
+const auto = {
+  GITHUB_ALLOWED_USERS: "alice,bob",
+  GITHUB_ALLOWED_IDS: "",
+  DEVICE_KEYS: "",
+  KITEDOCK_DB: ":memory:",
+};
+test(
+  "CLI GitHub sign-in, account isolation, browser revoke and CLI logout",
+  { timeout: 7000 },
+  async (t) => {
+    const github = fakeGitHub();
+    const { login, dial, request, host } = await fixture(t, auto, github);
+    const url = "http://" + host;
+    const a = await login(),
+      b = await login("second");
+    const d = await authorize(
+      url,
+      "studio",
+      (code) => assert.equal(code, "ABCD-EFGH"),
+      github.sleep,
+    );
+    assert.equal(github.now(), 25000);
+    assert.equal(d.login, "Alice");
+    const mine = JSON.parse((await request("/api/paired", a)).text);
+    assert.deepEqual(mine.devices, [
+      { id: d.id, label: "studio", online: false },
+    ]);
+    assert.deepEqual(
+      JSON.parse((await request("/api/paired", b)).text).devices,
+      [],
+    );
+    const headers = {
+      "X-Mirror-Device": d.id,
+      Authorization: "Bearer " + d.key,
+    };
+    const agent = dial("/agent", headers);
+    await once(agent, "open");
+    agent.send(JSON.stringify([{ id: "dsh", online: true }]));
+    agent.ping();
+    await once(agent, "pong");
+    assert.equal((await request("/api/devices", b)).text, "[]");
+    const path = "/mirror/" + d.id + "/dsh/dom";
+    assert.match(
+      (await once(dial(path, { Cookie: b, Origin: origin }), "error"))[0]
+        .message,
+      /403/,
+    );
+    const viewer = dial(path, { Cookie: a, Origin: origin });
+    await once(viewer, "open");
+    const revoke = "/api/revoke/" + d.id;
+    assert.equal((await request(revoke, b, "POST")).status, 403);
+    assert.equal(
+      (await request(revoke, a, "POST", "https://evil.example")).status,
+      403,
+    );
+    const ended = once(viewer, "close"),
+      offline = once(agent, "close");
+    assert.equal((await request(revoke, a, "POST")).status, 200);
+    assert.equal((await ended)[0], 4004);
+    assert.equal((await offline)[0], 4004);
+    assert.match(
+      (await once(dial("/agent", headers), "error"))[0].message,
+      /403/,
+    );
+    const other = await authorize(url, "studio", () => {}, github.sleep);
+    const out = await fetch(url + "/api/cli/logout", {
+      method: "POST",
+      headers: {
+        "X-Mirror-Device": other.id,
+        Authorization: "Bearer " + other.key,
+      },
+    });
+    assert.equal(out.status, 200);
+    assert.deepEqual(
+      JSON.parse((await request("/api/paired", a)).text).devices,
+      [],
+    );
+  },
+);
+test("device registration survives restarts, enforces stable ID and rejects stale or replayed grants", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "kitedock-"));
+  const config = settings({
+    ...env,
+    ...auto,
+    KITEDOCK_DB: join(dir, "test.sqlite"),
+  });
+  const github = fakeGitHub();
+  let registry = pairing(config, github);
+  t.after(() => {
+    registry.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const [, request] = await registry.begin("client", "studio");
+  assert.equal(request.device_code, undefined);
+  assert.equal((await registry.poll(request.handle))[0], 202);
+  await github.sleep(901000);
+  assert.equal((await registry.poll(request.handle))[0], 410);
+  async function pair(label) {
+    const [, flow] = await registry.begin("client", label);
+    let result;
+    do {
+      await github.sleep(11000);
+      result = await registry.poll(flow.handle);
+    } while (result[0] === 202);
+    assert.equal((await registry.poll(flow.handle))[0], 410);
+    return result;
+  }
+  const [status, d] = await pair("studio");
+  assert.equal(status, 200);
+  assert.equal((await pair("studio"))[0], 409);
+  registry.close();
+  registry = pairing(config, github);
+  assert.equal(registry.get(d.id).credential, digest(d.key));
+  assert.ok(registry.canView({ owner: "alice", account: "123" }, d.id));
+  assert.ok(!registry.canView({ owner: "alice", account: "234" }, d.id));
+  github.profile = async () => ({ id: 321, login: "outsider" });
+  assert.equal((await pair("unknown"))[0], 403);
+  registry.close();
+  registry = pairing({ ...config, owners: new Set(["bob"]) }, github);
+  assert.equal(registry.get(d.id), undefined);
 });

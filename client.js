@@ -79,7 +79,11 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
         });
       });
     });
-    ws.once("close", () => {
+    ws.once("close", (code) => {
+      if (code === 4004) {
+        stopped = true;
+        log("Device revoked. Run kitedock logout before pairing again.");
+      }
       clearTimeout(refresh);
       for (const p of pipes) p.terminate();
       if (!stopped) {

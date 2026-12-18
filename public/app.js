@@ -98,6 +98,7 @@ async function init() {
   if (response.status === 401) return location.replace("/");
   if (!response.ok) throw Error("Relay unavailable");
   $("#logout").hidden = response.headers.get("X-Mirror-Auth") !== "github";
+  $("#manage").hidden = $("#logout").hidden;
   const user = response.headers.get("X-KiteDock-User");
   if (user) {
     $("#logout").title = "退出 GitHub 账号 " + user;
@@ -218,6 +219,7 @@ document.addEventListener("visibilitychange", () => {
     connect();
   }
 });
+$("#manage").onclick = () => location.assign("/devices.html");
 $("#logout").onclick = async () => {
   disconnect();
   try {
@@ -308,6 +310,7 @@ function connect() {
   };
   ws.onclose = (e) => {
     if (ws !== socket) return;
+    if (e.code === 4004) return location.replace("/");
     if (e.code === 4003) return location.replace("/");
     if (e.code === 1006)
       fetch("/api/devices")

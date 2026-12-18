@@ -2,13 +2,14 @@
 FROM --platform=$BUILDPLATFORM node:24-alpine AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit
+RUN mkdir -p /data/kitedock && touch /data/kitedock/.keep && npm ci --omit=dev --ignore-scripts --no-fund --no-audit
 
 FROM node:24-alpine
-ENV NODE_ENV=production
+ENV NODE_ENV=production KITEDOCK_DB=/data/kitedock/devices.sqlite
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY package.json auth.js relay.js ./
+COPY --from=dependencies --chown=1000:1000 /data /data
+COPY package.json auth.js relay.js pairing.js ./
 COPY public/ ./public/
 USER node
 EXPOSE 8080

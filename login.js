@@ -1,0 +1,162 @@
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+
+const directory = join(homedir(), ".kitedock");
+const file = join(directory, "device.json");
+export function origin(input) {
+  const url = new URL(input);
+  if (
+    url.protocol !== "https:" ||
+    ![url.origin, url.origin + "/"].includes(input)
+  )
+    throw Error("Invalid HTTPS server");
+  return url.origin;
+}
+
+function valid(d) {
+  return (
+    d &&
+    /^kd_[a-f0-9]{32}$/.test(d.id) &&
+    /^[\w-]{43}$/.test(d.key) &&
+    /^[a-zA-Z0-9_-]{1,39}$/.test(d.login) &&
+    /^[a-zA-Z0-9_-]{1,40}$/.test(d.label)
+  );
+}
+export function credentials() {
+  if (process.platform !== "win32" && statSync(file).mode & 0o077)
+    throw Error("Unsafe key permissions");
+  const d = JSON.parse(readFileSync(file, "utf8"));
+  if (!valid(d) || origin(d.server) !== d.server)
+    throw Error("Invalid profile");
+  return d;
+}
+async function post(server, path, headers) {
+  return fetch(server + "/api/cli/" + path, {
+    method: "POST",
+    headers,
+    redirect: "error",
+    signal: AbortSignal.timeout(25000),
+  });
+}
+const errors = {
+  invalid_label:
+    "Use letters, numbers, _ or - for the device name (1–40 characters).",
+  denied: "GitHub denied access or this account is not on the allowlist.",
+  label_taken:
+    "Device name already in use. Remove the old device in the web UI or choose another name.",
+  device_flow_disabled: "Enable Device Flow in this server’s GitHub OAuth app.",
+  rate_limit: "Too many login requests. Wait a minute and try again.",
+  expired: "Sign-in expired. Run kitedock login again.",
+};
+const fail = (reason) => {
+  console.error(reason);
+  process.exitCode = 1;
+};
+export async function authorize(server, label, show, sleep = wait) {
+  let response = await post(server, "begin", { "X-KiteDock-Label": label });
+  let data = await response.json();
+  if (!response.ok)
+    return fail(errors[data.error] || "Cannot start GitHub login.");
+  const { handle, code, expires } = data;
+  if (
+    !/^[\w-]{43}$/.test(handle) ||
+    !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) ||
+    !Number.isFinite(expires)
+  )
+    throw Error();
+  const deadline = Date.now() + Math.min(expires, 900) * 1000;
+  show(code);
+  while (Date.now() < deadline) {
+    await sleep(Math.max(5, Number(data.interval) || 5) * 1000);
+    response = await post(server, "poll", {
+      Authorization: "Bearer " + handle,
+    });
+    data = await response.json();
+    if (response.status === 202) continue;
+    if (response.status !== 200 || !valid(data))
+      return fail(
+        errors[data.error] || "Sign-in failed. Check server configuration.",
+      );
+    return {
+      server,
+      id: data.id,
+      label: data.label,
+      key: data.key,
+      login: data.login,
+    };
+  }
+  fail(errors.expired);
+}
+export async function login(v) {
+  if (existsSync(file))
+    return fail(
+      "Already paired. Run kitedock status or kitedock logout first.",
+    );
+  const server = origin(v.server);
+  const label = v.device ?? "desktop-" + randomBytes(3).toString("hex");
+  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(label)) return fail(errors.invalid_label);
+  mkdirSync(directory, { mode: 0o700, recursive: true });
+  if (process.platform !== "win32" && statSync(directory).mode & 0o077)
+    return fail("Restrict ~/.kitedock to its owner (chmod 700).");
+  const d = await authorize(server, label, (code) => {
+    const link = "https://github.com/login/device";
+    console.log(
+      "Pairing " +
+        label +
+        " with " +
+        server +
+        "\nOpen " +
+        link +
+        " and enter " +
+        code +
+        "\nConfirm the OAuth app belongs to your trusted server. Never share this code.",
+    );
+    if (!v["no-open"] && process.platform === "darwin")
+      execFile("open", [link], () => {});
+  });
+  if (!d) return;
+  try {
+    writeFileSync(file, JSON.stringify(d) + "\n", { flag: "wx", mode: 0o600 });
+  } catch {
+    await post(server, "logout", {
+      "X-Mirror-Device": d.id,
+      Authorization: "Bearer " + d.key,
+    }).catch(() => {});
+    return fail(
+      "Could not save credentials. Check the device list on your server.",
+    );
+  }
+  console.log(
+    "Paired " +
+      d.label +
+      " with @" +
+      d.login +
+      ". Nothing is shared until you run kitedock start --apps dsh,codex",
+  );
+}
+export async function logout() {
+  const d = credentials();
+  const res = await post(d.server, "logout", {
+    "X-Mirror-Device": d.id,
+    Authorization: "Bearer " + d.key,
+  });
+  if (!res.ok && res.status !== 403)
+    return fail("Could not revoke device. Retry or revoke it in the web UI.");
+  unlinkSync(file);
+  console.log(
+    res.ok
+      ? "Device revoked."
+      : "Server refused the device. Local credentials removed. Check the web device list.",
+  );
+}

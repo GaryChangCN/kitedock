@@ -1,0 +1,33 @@
+services:
+  relay:
+    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.3.0}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - kitedock-data:/data
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Set GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?Set GITHUB_CLIENT_SECRET}
+      GITHUB_ALLOWED_USERS: ${GITHUB_ALLOWED_USERS:-}
+      GITHUB_ALLOWED_IDS: ${GITHUB_ALLOWED_IDS:-}
+      DEVICE_KEYS: ${DEVICE_KEYS:-}
+      DEVICE_ACCESS: ${DEVICE_ACCESS:-}
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [relay]
+    command: ["caddy", "reverse-proxy", "--from", "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}", "--to", "http://relay:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  kitedock-data:
+  caddy-data:
+  caddy-config:

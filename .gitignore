@@ -12,3 +12,5 @@ node_modules/
 secrets/
 dist/
 coverage/
+*.sqlite*
+.kitedock/

@@ -1,18 +1,20 @@
 services:
   relay:
-    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.2.1}
+    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.3.0}
     restart: unless-stopped
     init: true
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    volumes:
+      - kitedock-data:/data
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Set GITHUB_CLIENT_ID}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?Set GITHUB_CLIENT_SECRET}
       GITHUB_ALLOWED_USERS: ${GITHUB_ALLOWED_USERS:-}
       GITHUB_ALLOWED_IDS: ${GITHUB_ALLOWED_IDS:-}
-      DEVICE_KEYS: ${DEVICE_KEYS:?Set DEVICE_KEYS}
+      DEVICE_KEYS: ${DEVICE_KEYS:-}
       DEVICE_ACCESS: ${DEVICE_ACCESS:-}
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -24,3 +26,5 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN}
     command: tunnel --no-autoupdate run
+volumes:
+  kitedock-data:

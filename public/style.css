@@ -511,3 +511,79 @@ main:not(:has(#keys:focus)) #caret,
   font-size: 12px;
   white-space: nowrap;
 }
+#manage {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 440px) {
+  #toolbar nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #toolbar .device {
+    display: none;
+  }
+}
+.inventory {
+  height: auto;
+  min-height: 100dvh;
+  padding: 24px 0;
+}
+.inventory article {
+  width: min(560px, calc(100vw - 32px));
+}
+.inventory .brand {
+  justify-content: space-between;
+}
+.inventory .brand a {
+  background: none;
+  color: #365dc1;
+  margin: 0;
+  padding: 8px;
+  font-size: 14px;
+}
+.inventory h1 {
+  margin-top: 24px;
+}
+.inventory ul {
+  padding: 0;
+  margin: 20px 0;
+}
+.inventory li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #e1e6ef;
+}
+.inventory li strong {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.inventory li span {
+  color: #667085;
+  font-size: 12px;
+}
+.inventory li .online {
+  color: #08775d;
+}
+.inventory li button {
+  color: #a03235;
+  background: #fdf1ef;
+}
+#instructions {
+  background: #f5f7fb;
+  padding: 18px;
+  border-radius: 12px;
+  margin: 18px 0;
+}
+#instructions p {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.inventory code {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: #29489a;
+}

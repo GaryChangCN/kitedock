@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>我的电脑 · KiteDock</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/manage.js"></script>
+  </head>
+  <body class="signin inventory">
+    <article>
+      <div class="brand">
+        <strong>Kite<span>Dock</span></strong
+        ><a href="/">返回控制台 →</a>
+      </div>
+      <h1>我的电脑</h1>
+      <p id="account">正在加载…</p>
+      <ul id="computers"></ul>
+      <div id="instructions">
+        <strong>添加电脑</strong>
+        <p>
+          在要连接的电脑上运行以下命令，按提示在 GitHub
+          上输入终端显示的一次性验证码。只确认自己发起的请求。
+        </p>
+        <code id="login-command"></code>
+        <p>验证账号后，选择要共享的应用。</p>
+        <code>kitedock start --apps dsh,codex</code>
+      </div>
+      <small
+        >移除电脑会中断当前连接。重新接入需在该电脑上再次登录。手动配置的静态设备仍由管理员管理。</small
+      >
+    </article>
+  </body>
+</html>

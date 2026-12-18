@@ -44,7 +44,9 @@ export function settings(env) {
   )
     throw Error("Invalid GitHub OAuth credentials or allowlist");
   const keys = new Map();
-  for (const item of (env.DEVICE_KEYS || "").split(",")) {
+  if (!env.KITEDOCK_DB && !env.DEVICE_KEYS)
+    throw Error("Set KITEDOCK_DB for persistent device registration");
+  for (const item of env.DEVICE_KEYS ? env.DEVICE_KEYS.split(",") : []) {
     const pair = /^([a-z0-9_-]{1,40}):([\w-]{43})$/.exec(item.trim());
     if (!pair || keys.has(pair[1]) || [...keys.values()].includes(pair[2]))
       throw Error("Invalid or duplicate DEVICE_KEYS");
@@ -53,7 +55,7 @@ export function settings(env) {
   // Expanding the login allowlist must never grant implicit device access.
   const access = new Map();
   const policy = env.DEVICE_ACCESS?.trim();
-  if (!policy && owners.size === 1) {
+  if (!policy && (owners.size === 1 || keys.size === 0)) {
     for (const id of keys.keys()) access.set(id, owners);
   } else {
     for (const entry of (policy || "").split(",")) {
@@ -70,8 +72,17 @@ export function settings(env) {
   }
   return {
     // Only the authenticated GitHub response determines the identity.
-    identity: (profile) =>
-      names ? profile.login.toLowerCase() : String(profile.id),
+    database: env.KITEDOCK_DB || ":memory:",
+    identity(profile) {
+      if (
+        !Number.isSafeInteger(profile?.id) ||
+        profile.id <= 0 ||
+        typeof profile.login !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,39}$/.test(profile.login)
+      )
+        return;
+      return names ? profile.login.toLowerCase() : String(profile.id);
+    },
     access,
     origin,
     host: new URL(origin).host,
@@ -99,6 +110,10 @@ async function github(config, code, verifier) {
   if (!response.ok) throw Error();
   const { access_token } = await response.json();
   if (!access_token) throw Error();
+  return githubUser(access_token);
+}
+
+export async function githubUser(access_token) {
   const user = await fetch("https://api.github.com/user", {
     headers: {
       Authorization: "Bearer " + access_token,
@@ -170,9 +185,10 @@ export function auth(config, identify = github) {
     )
       return deny();
     states.delete(state);
-    let owner;
+    let owner, profile;
     try {
-      owner = config.identity(await identify(config, code, saved.verifier));
+      profile = await identify(config, code, saved.verifier);
+      owner = config.identity(profile);
     } catch {
       return deny();
     }
@@ -182,6 +198,8 @@ export function auth(config, identify = github) {
     if (sessions.size >= 128) revoke(sessions.keys().next().value);
     sessions.set(id, {
       owner,
+      account: String(profile.id),
+      login: profile.login,
       expires: Date.now() + 8 * 3600000,
       sockets: new Set(),
     });

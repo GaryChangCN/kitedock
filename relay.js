@@ -1,3 +1,4 @@
+import { pairing } from "./pairing.js";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
@@ -18,6 +19,8 @@ const files = new Map(
     "dom.js",
     "renderer.js",
     "login.html",
+    "devices.html",
+    "manage.js",
   ].map((name) => [
     "/" + name,
     [
@@ -28,10 +31,10 @@ const files = new Map(
     ],
   ]),
 );
-function device(req, config) {
+function device(req, config, paired) {
   if (req.headers.origin !== undefined) return;
   const id = req.headers["x-mirror-device"],
-    expected = config.keys.get(id);
+    expected = config.keys.get(id) ?? paired.get(id)?.credential;
   const token = /^Bearer ([\w-]{43})$/.exec(
     req.headers.authorization || "",
   )?.[1];
@@ -50,11 +53,13 @@ function forward(src, dst) {
     dst.send(data, { binary });
   });
 }
-export function relay(env = process.env, identify) {
+export function relay(env = process.env, identify, provider) {
   const config = settings(env),
-    login = auth(config, identify);
+    login = auth(config, identify),
+    paired = pairing(config, provider);
   const mayView = (session, id) =>
-    config.access.get(id)?.has(session.owner) === true;
+    config.access.get(id)?.has(session.owner) === true ||
+    paired.canView(session, id);
   const agents = new Map(),
     streams = new Map(),
     current = new Map();
@@ -77,19 +82,32 @@ export function relay(env = process.env, identify) {
     const path = req.url.split("?")[0];
     if (path.startsWith("/auth/"))
       return login.handle(req, res, path).catch(() => res.writeHead(500).end());
-    if (req.method !== "GET") return res.writeHead(405).end();
     const session = login.session(req);
+    if (
+      path.startsWith("/api/cli/") ||
+      path === "/api/paired" ||
+      path.startsWith("/api/revoke/")
+    ) {
+      return manage(req, res, path, session).catch(() =>
+        res.writeHead(502).end(),
+      );
+    }
+    if (req.method !== "GET") return res.writeHead(405).end();
     if (!session && path !== "/" && path !== "/style.css")
       return res.writeHead(401).end();
     if (path === "/api/devices") {
       const list = [...agents.values()]
         .filter((a) => a.apps.length && mayView(session, a.id))
-        .map(({ id, apps }) => ({ id, label: id, apps }));
+        .map(({ id, apps }) => ({
+          id,
+          label: paired.get(id)?.label ?? id,
+          apps,
+        }));
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
           "X-Mirror-Auth": "github",
-          "X-KiteDock-User": session.owner,
+          "X-KiteDock-User": session.login,
         })
         .end(JSON.stringify(list));
     }
@@ -101,6 +119,58 @@ export function relay(env = process.env, identify) {
       .writeHead(200, { "Content-Type": file[1] + "; charset=utf-8" })
       .end(file[0]);
   });
+  function unpair(id, account) {
+    if (!paired.revoke(id, account)) return false;
+    for (const s of streams.values()) if (s.agent.id === id) finish(s, 4004);
+    const a = agents.get(id);
+    agents.delete(id);
+    a?.ws.close(4004, "Device revoked");
+    return true;
+  }
+  async function manage(req, res, path, session) {
+    const send = (status, body = {}) =>
+      res
+        .writeHead(status, { "Content-Type": "application/json" })
+        .end(JSON.stringify(body));
+    if (path === "/api/paired" && req.method === "GET" && session) {
+      return send(200, {
+        user: session.login,
+        devices: paired
+          .list(session)
+          .map((row) => ({ ...row, online: agents.has(row.id) })),
+      });
+    }
+    if (req.method !== "POST") return send(403);
+    if (path.startsWith("/api/revoke/")) {
+      if (!session || req.headers.origin !== config.origin) return send(403);
+      const id = path.slice("/api/revoke/".length);
+      if (!paired.canView(session, id)) return send(403);
+      return send(unpair(id, session.account) ? 200 : 403);
+    }
+    if (
+      req.headers.origin !== undefined ||
+      req.headers.cookie ||
+      !path.startsWith("/api/cli/")
+    )
+      return send(403);
+    if (path === "/api/cli/begin") {
+      const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress;
+      return send(...(await paired.begin(ip, req.headers["x-kitedock-label"])));
+    }
+    if (path === "/api/cli/poll") {
+      const handle = /^Bearer ([\w-]{43})$/.exec(
+        req.headers.authorization || "",
+      )?.[1];
+      if (!handle) return send(403);
+      return send(...(await paired.poll(handle)));
+    }
+    if (path === "/api/cli/logout") {
+      const id = device(req, config, paired);
+      const row = paired.get(id);
+      return send(row && unpair(id, row.account) ? 200 : 403);
+    }
+    return send(404);
+  }
   const web = new WebSocketServer({
     noServer: true,
     maxPayload: 131072,
@@ -172,7 +242,7 @@ export function relay(env = process.env, identify) {
         fn(ws);
       });
     }
-    const id = device(req, config);
+    const id = device(req, config, paired);
     if (id && req.url === "/agent" && !agents.has(id))
       return accept(web, (ws) => register(ws, id));
     if (id && req.url === "/stream") {
@@ -209,6 +279,7 @@ export function relay(env = process.env, identify) {
   });
   const heartbeat = setInterval(() => {
     login.sweep();
+    paired.sweep();
     for (const group of [web, pipe])
       for (const ws of group.clients) {
         if (!ws.alive) ws.terminate();
@@ -219,7 +290,10 @@ export function relay(env = process.env, identify) {
       }
   }, 20000);
   heartbeat.unref();
-  server.on("close", () => clearInterval(heartbeat));
+  server.on("close", () => {
+    clearInterval(heartbeat);
+    paired.close();
+  });
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
