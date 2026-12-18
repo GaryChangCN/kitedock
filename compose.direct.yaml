@@ -1,6 +1,6 @@
 services:
   relay:
-    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.3.0}
+    image: ${KITEDOCK_IMAGE:-ghcr.io/garychangcn/kitedock:0.3.1}
     restart: unless-stopped
     init: true
     read_only: true

@@ -18,8 +18,14 @@ async function main() {
       "key-file": str,
       "generate-key": { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
     },
   });
+  if (v.version) {
+    const metadata = readFileSync(new URL("./package.json", import.meta.url), "utf8");
+    console.log(JSON.parse(metadata).version);
+    return;
+  }
   const [command] = positionals;
   if (v.help || process.argv.length === 2) {
     console.log(`KiteDock
@@ -27,6 +33,7 @@ async function main() {
   kitedock status
   kitedock start --apps dsh,codex
   kitedock logout
+  kitedock --version
 
 Sign in on GitHub with the one-time code. Each OS user can pair one server at a
 time. Only share apps you own and intend to control via a trusted relay.

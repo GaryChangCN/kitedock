@@ -37,7 +37,8 @@ docker compose -f compose.direct.yaml up -d
 使用 Node.js 22 或更高版本。内置 macOS 应用发现规则。请先在网页用 GitHub 登录确认服务器可用。管理员只维护 NAS 的白名单，例如 `GITHUB_ALLOWED_USERS=alice,bob`。修改白名单后用对应的 Compose 文件重建 relay，新加电脑无需改配置。
 
 ```sh
-npm install --global kitedock@0.3.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.3.1 --registry=https://registry.npmjs.org
+kitedock --version
 kitedock login --server https://mirror.example.org --device laptop
 kitedock status
 ```
@@ -80,4 +81,4 @@ kitedock start --apps dsh,codex
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.3.0`）需匹配 package.json，生成对应版本和 latest 镜像。首次 npm 发布用 Publish CLI 工作流的 bootstrap 选项和短期 NPM_TOKEN。之后删除密钥，在 npm 配置 [可信发布](https://docs.npmjs.com/trusted-publishers/)，指定本仓库的 `npm.yml` 并允许直接发布。后续版本标签走 OIDC。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.3.1`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

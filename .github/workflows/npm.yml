@@ -1,13 +1,9 @@
 name: Publish CLI
 on:
   workflow_dispatch:
-    inputs:
-      bootstrap:
-        description: Use NPM_TOKEN for the first publication only
-        type: boolean
-        default: false
   push:
     tags: ["v*"]
+concurrency: publish-kitedock
 permissions:
   contents: read
   id-token: write
@@ -23,7 +19,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - run: npm ci --ignore-scripts
       - run: npm test
       - name: Validate version and build tarball
@@ -34,21 +29,10 @@ jobs:
           npm pack --ignore-scripts
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts ./kitedock-*.tgz
           "$RUNNER_TEMP/cli/node_modules/.bin/kitedock" --help
+          test "$("$RUNNER_TEMP/cli/node_modules/.bin/kitedock" --version)" = "$version"
           if npm view "kitedock@$version" version >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Publish first version
-        if: inputs.bootstrap && steps.package.outputs.published != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          test -n "$NODE_AUTH_TOKEN"
-          npm publish ./kitedock-*.tgz --access public --provenance --ignore-scripts
       - name: Publish using npm trusted publishing
-        if: "!inputs.bootstrap && steps.package.outputs.published != 'true'"
-        run: |
-          if ! npm view kitedock name >/dev/null 2>&1; then
-            echo "::notice::Run this workflow with bootstrap checked for the first release."
-            exit 0
-          fi
-          npm publish ./kitedock-*.tgz --access public --provenance --ignore-scripts
+        if: steps.package.outputs.published != 'true'
+        run: npm publish ./kitedock-*.tgz --registry=https://registry.npmjs.org --access public --provenance --ignore-scripts
