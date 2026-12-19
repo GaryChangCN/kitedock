@@ -322,12 +322,25 @@ export function mirrorDOM(frame) {
       }
       attributes(n, attrs);
       const next = children.map((k) => nodes.get(k)).filter(Boolean);
-      for (let i = 0; i < next.length; i++)
-        if (n.childNodes[i] !== next[i])
-          n.insertBefore(next[i], n.childNodes[i] || null);
-      while (n.childNodes.length > next.length) {
-        orphaned.add(n.lastChild);
-        n.lastChild.remove();
+      let i = 0;
+      while (i < next.length && n.childNodes[i] === next[i]) i++;
+      // Remove stale siblings first. Re-inserting the surviving subtree can
+      // reset nested scroll positions and restart CSS animations.
+      if (i < n.childNodes.length) {
+        const keep = new Set(next);
+        for (let j = n.childNodes.length - 1; j >= i; j--) {
+          const child = n.childNodes[j];
+          if (keep.has(child)) continue;
+          orphaned.add(child);
+          child.remove();
+        }
+      }
+      for (; i < next.length; i++) {
+        const child = next[i];
+        const before = n.childNodes[i] ?? null;
+        if (before === child) continue;
+        if (n.moveBefore && child.parentNode === n) n.moveBefore(child, before);
+        else n.insertBefore(child, before);
       }
     }
     // Wait until all rows have been applied: a moved subtree may have
@@ -343,6 +356,9 @@ export function mirrorDOM(frame) {
       release(key);
       if (nodes.has(key)) revisions.set(key, revision);
     }
+    // A display:none iframe has no scroll range. Lay it out before restoring
+    // the snapshot, since later packets only report changed offsets.
+    if (p.root) surface.hidden = frame.hidden = false;
     for (const [key, x, y] of p.offsets) {
       const el = nodes.get(key);
       const pending = scrolling.get(el);

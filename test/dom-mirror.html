@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>KiteDock DOM mirror regression</title>
+<!-- Serve the checkout on localhost and open /test/dom-mirror.html in a browser. -->
+<div hidden>
+  <iframe hidden sandbox="allow-same-origin" src="../public/frame.html"></iframe>
+  <span hidden id="caret"></span>
+</div>
+<output>Running…</output>
+<script type="module">
+  import { mirrorDOM } from "../public/dom.js";
+
+  const frame = document.querySelector("iframe");
+  const result = document.querySelector("output");
+  if (document.readyState !== "complete")
+    await new Promise((resolve) => window.addEventListener("load", resolve));
+  const mirror = mirrorDOM(frame);
+  const body = (children) => [1, "body", [], children];
+  const div = (id, style, children = []) => [id, "div", [["style", style]], children];
+  const paint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  function check(condition, message) {
+    if (condition) return;
+    result.textContent = "FAIL — " + message;
+    throw Error(message);
+  }
+
+  mirror.apply({
+    root: 1,
+    width: 300,
+    height: 150,
+    css: "body{margin:0}@keyframes fade{from{opacity:0}to{opacity:1}}",
+    rows: [
+      div(2, "height:0"),
+      div(4, "height:10000px"),
+      [6, "#", "Latest message"],
+      div(5, "height:150px;animation:fade 1s both", [6]),
+      div(3, "overflow:auto;height:150px", [4, 5]),
+      body([2, 3]),
+    ],
+    offsets: [[3, 0, 10000]],
+  });
+  await paint();
+  const scroller = frame.contentDocument.body.lastChild;
+  const message = scroller.lastChild;
+  check(scroller.scrollTop === 10000, "First snapshot lost its scroll position");
+  const animation = message.getAnimations()[0];
+  animation.finish();
+  for (let i = 0; i < 5; i++) {
+    const key = 7 + i;
+    mirror.apply({ rows: [div(key, "height:0"), body([key, 3])], offsets: [] });
+    await paint();
+    check(message.getBoundingClientRect().top === 0, "Message left the viewport");
+    check(message.getAnimations()[0] === animation, "Fade restarted");
+  }
+  mirror.apply({ rows: [body([3])], offsets: [[3, 0, 9900]] });
+  await paint();
+  check(scroller.scrollTop === 9900, "Remote scroll update was lost");
+  result.textContent = "PASS";
+</script>
