@@ -7,6 +7,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import { relay } from "./relay.js";
 import { start } from "./client.js";
 import { headerSize, imageCache, maxBytes } from "./public/images.js";
+import { invitations } from "./invite.js";
+import { PERSONAL_TENANT } from "./microsoft.js";
+import { encodePatch } from "./dom-stream.js";
+import { domDecoder } from "./public/images.js";
 import { random, digest } from "./auth.js";
 
 const key = random(),
@@ -35,11 +39,13 @@ test("relay refuses insecure or incomplete configuration", () => {
 });
 
 async function fixture(t, overrides = {}, provider) {
-  let challenge;
+  const challenges = new Set();
   const server = relay(
     { ...env, ...overrides },
     async (cfg, code, verifier) => {
-      assert.equal(digest(verifier), challenge);
+      assert.ok(challenges.has(digest(verifier)));
+      if (code === "invitee")
+        return { id: otherId, email: "Guest@example.org" };
       if (code === "allowed")
         return {
           id: alice,
@@ -73,7 +79,7 @@ async function fixture(t, overrides = {}, provider) {
     server.closeAllConnections();
     server.close();
   });
-  function request(path, cookie = "", method = "GET", source = origin) {
+  function request(path, cookie = "", method = "GET", source = origin, body) {
     return new Promise((resolve, reject) => {
       const req = http.request(
         "http://" + host + path,
@@ -83,6 +89,9 @@ async function fixture(t, overrides = {}, provider) {
             Host: "mirror.example.org",
             Cookie: cookie,
             Origin: source,
+            ...(body
+              ? { "Content-Type": "application/x-www-form-urlencoded" }
+              : {}),
           },
         },
         (res) => {
@@ -94,21 +103,26 @@ async function fixture(t, overrides = {}, provider) {
         },
       );
       req.on("error", reject);
-      req.end();
+      req.end(body);
     });
   }
-  async function begin() {
-    const { headers, status } = await request("/auth/login");
+  async function begin(body) {
+    const { headers, status } = body
+      ? await request("/auth/invite", "", "POST", origin, body)
+      : await request("/auth/login");
     assert.equal(status, 303);
     const url = new URL(headers.location);
     assert.equal(url.origin, "https://login.microsoftonline.com");
     assert.equal(url.pathname, "/consumers/oauth2/v2.0/authorize");
-    assert.equal(url.searchParams.get("scope"), "openid profile");
+    assert.equal(
+      url.searchParams.get("scope"),
+      body ? "openid profile email" : "openid profile",
+    );
     assert.equal(url.searchParams.get("response_type"), "code");
     assert.equal(url.searchParams.get("prompt"), "select_account");
     assert.equal(url.searchParams.get("client_id"), clientId);
     assert.ok(url.searchParams.get("nonce")?.length >= 32);
-    challenge = url.searchParams.get("code_challenge");
+    challenges.add(url.searchParams.get("code_challenge"));
     assert.equal(url.searchParams.get("code_challenge_method"), "S256");
     return {
       path: "/auth/callback?state=" + url.searchParams.get("state") + "&code=",
@@ -794,3 +808,183 @@ test("CLI accepts only Microsoft verification links for personal or organization
   ])
     assert.throws(() => verificationPage(link));
 });
+
+test("login tabs keep independent cookie bindings and report callback failures", async (t) => {
+  const { request, begin } = await fixture(t);
+  const a = await begin(),
+    b = await begin();
+  const both = a.cookie + "; " + b.cookie;
+  assert.match(
+    (await request(a.path + "allowed", b.cookie)).text,
+    /LOGIN_COOKIE/,
+  );
+  assert.equal((await request(a.path + "allowed", both)).status, 303);
+  assert.match((await request(a.path + "allowed", both)).text, /LOGIN_EXPIRED/);
+  assert.equal((await request(b.path + "allowed", both)).status, 303);
+  const c = await begin();
+  assert.match((await request(c.path, c.cookie)).text, /MICROSOFT_CANCELLED/);
+});
+
+test("email invitation binds once, survives restart and restricts both web and CLI", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "kite-invite-")),
+    database = join(dir, "site.sqlite");
+  const opts = { ...auto, KITEDOCK_DB: database };
+  const provider = fakeMicrosoft();
+  provider.profile = async () => ({ id: otherId });
+  const { request, begin, login } = await fixture(t, opts, provider);
+  let registry = invitations(database, PERSONAL_TENANT);
+  t.after(() => {
+    registry.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const email = "guest@example.org",
+    code = random(),
+    body = new URLSearchParams({ email, code }).toString();
+  const denied = await begin();
+  assert.match(
+    (await request(denied.path + "invitee", denied.cookie)).text,
+    /NOT_ALLOWED/,
+  );
+  assert.equal((await request("/invite")).status, 200);
+  const invalid = () => request("/auth/invite", "", "POST", origin, body);
+  assert.equal((await invalid()).status, 403);
+  registry.issue(email, digest(code), Date.now() - 86400001);
+  assert.equal((await invalid()).status, 403);
+  registry.issue(email, digest(code));
+  assert.equal(
+    (
+      await request(
+        "/auth/invite",
+        "",
+        "POST",
+        "https://attacker.example",
+        body,
+      )
+    ).status,
+    403,
+  );
+  const mismatch = await begin(body);
+  assert.match(
+    (await request(mismatch.path + "denied", mismatch.cookie)).text,
+    /INVITE_BIND/,
+  );
+  const previous = await begin(body);
+  registry.issue(email, digest(random()));
+  assert.match(
+    (await request(previous.path + "invitee", previous.cookie)).text,
+    /INVITE_BIND/,
+  );
+  registry.issue(email, digest(code));
+  const a = await begin(body),
+    b = await begin(body);
+  assert.equal((await request(a.path + "invitee", a.cookie)).status, 303);
+  assert.match(
+    (await request(b.path + "invitee", b.cookie)).text,
+    /INVITE_BIND/,
+  );
+  assert.equal((await invalid()).status, 403);
+  assert.throws(() => registry.issue(email, digest(random())));
+  registry.close();
+  registry = invitations(database, PERSONAL_TENANT);
+  assert.equal(registry.allows(otherId), true);
+  const another = invitations(database, clientId);
+  assert.equal(another.allows(otherId), false);
+  another.close();
+  const session = await login("invitee");
+  const client = pairing(
+    { ...settings({ ...env, ...opts }), invites: registry },
+    provider,
+  );
+  const [, start] = await client.begin("local", "My Mac");
+  await provider.sleep(6000);
+  await client.poll(start.handle);
+  await provider.sleep(15000);
+  await client.poll(start.handle);
+  await provider.sleep(15000);
+  const [status, device] = await client.poll(start.handle);
+  assert.equal(status, 200);
+  assert.equal(client.get(device.id).owner, otherId);
+  assert.equal(
+    JSON.parse((await request("/api/paired", session)).text).devices.length,
+    1,
+  );
+  assert.equal(
+    JSON.parse((await request("/api/paired", await login())).text).devices
+      .length,
+    0,
+  );
+  assert.equal(registry.revoke(email), true);
+  assert.equal((await request("/api/devices", session)).status, 401);
+  assert.equal(client.get(device.id), undefined);
+  client.close();
+});
+
+test(
+  "large DOM snapshots are delivered in bounded pieces only to opted-in browsers",
+  { timeout: 5000 },
+  async (t) => {
+    const { request, dial, login } = await fixture(t);
+    const cookie = await login(),
+      device = { Authorization: "Bearer " + key, "X-Mirror-Device": "pc" };
+    const agent = dial("/agent", device);
+    await once(agent, "open");
+    agent.send(JSON.stringify([{ id: "codex", online: true }]));
+    for (
+      let i = 0;
+      i < 30 && (await request("/api/devices", cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    const original = {
+      type: "dom",
+      root: 1,
+      css: Array.from({ length: 4000 }, () => random()).join(""),
+    };
+    const data = encodePatch(original, true);
+    for (const modern of [true, false]) {
+      const pending = once(agent, "message");
+      const viewer = dial(
+        "/mirror/pc/codex/dom",
+        { Cookie: cookie, Origin: origin },
+        modern ? ["kitedock.v2", "kitedock.dom.v3"] : ["kitedock.v2"],
+      );
+      const { ticket, modern: v2 } = JSON.parse((await pending)[0]);
+      assert.equal(v2, true);
+      const chunks = [],
+        progress = [],
+        decode = domDecoder((n, total) => {
+          assert.equal(total, data.length);
+          progress.push(n);
+        });
+      const done = new Promise((resolve) =>
+        viewer.on("message", (m, b) => {
+          if (!b) {
+            assert.ok(modern);
+            assert.equal(JSON.parse(m).type, "desktopReady");
+            return;
+          }
+          chunks.push(m);
+          if (!modern || chunks.length === Math.ceil(data.length / 32768))
+            resolve();
+        }),
+      );
+      const remote = dial("/stream", { ...device, "X-Mirror-Ticket": ticket });
+      await once(remote, "open");
+      remote.send(data);
+      await done;
+      let packet;
+      for (const m of chunks) packet = await decode(Uint8Array.from(m).buffer);
+      assert.deepEqual(packet, original);
+      if (modern) {
+        assert.ok(progress.length > 1);
+        assert.equal(progress.at(-1), data.length);
+      } else assert.deepEqual(chunks, [data]);
+      const close = once(viewer, "close");
+      remote.close(4012);
+      assert.equal((await close)[0], 4012);
+    }
+    const broken = new ArrayBuffer(12);
+    new DataView(broken).setUint8(4, 6);
+    await assert.rejects(domDecoder(() => {})(broken), /snapshot size/);
+  },
+);

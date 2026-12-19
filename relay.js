@@ -1,4 +1,5 @@
 import { readLabel } from "./label.js";
+import { invitations } from "./invite.js";
 import { pairing } from "./pairing.js";
 import http from "node:http";
 import { readFileSync } from "node:fs";
@@ -27,6 +28,7 @@ const files = new Map(
     "theme.js",
     "favicon.svg",
     "login.html",
+    "invite.html",
     "devices.html",
     "manage.js",
   ].map((name) => [
@@ -56,17 +58,40 @@ function device(req, config, paired) {
   )
     return id;
 }
-function forward(src, dst) {
+const progressProtocol = "kitedock.dom.v3";
+function forward(src, dst, firstDOM = false) {
   src.on("message", (data, binary) => {
     if (src.readyState !== 1 || dst.readyState !== 1) return;
     if (dst.bufferedAmount > 16 * 1024 * 1024)
       return dst.close(4011, "Backpressure");
+    // Send the first compressed snapshot in ordered pieces. Older viewers
+    // and the desktop agent keep their existing wire format.
+    if (
+      firstDOM &&
+      binary &&
+      data.length > 32768 &&
+      data.readUInt32BE(0) === 0 &&
+      data[4] === 1
+    ) {
+      firstDOM = false;
+      for (let offset = 0; offset < data.length; offset += 32768) {
+        const header = Buffer.alloc(9);
+        header[4] = 6;
+        header.writeUInt32BE(data.length, 5);
+        dst.send(
+          Buffer.concat([header, data.subarray(offset, offset + 32768)]),
+        );
+      }
+      return;
+    }
+    if (binary || data.length > 4096) firstDOM = false;
     dst.send(data, { binary });
   });
 }
 export function relay(env = process.env, identify, provider) {
-  const config = settings(env),
-    login = auth(config, identify),
+  const config = settings(env);
+  config.invites = invitations(config.database, config.tenant);
+  const login = auth(config, identify),
     paired = pairing(config, provider);
   const mayView = (session, id) =>
     config.access.get(id)?.has(session.owner) === true ||
@@ -93,6 +118,17 @@ export function relay(env = process.env, identify, provider) {
     const path = req.url.split("?")[0];
     if (path.startsWith("/auth/"))
       return login.handle(req, res, path).catch(() => res.writeHead(500).end());
+    if (path === "/invite" && req.method === "GET") {
+      // Preserve the same-origin POST Origin for CSRF validation.
+      res.setHeader("Referrer-Policy", "same-origin");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://login.microsoftonline.com https://login.microsoft.com https://login.live.com",
+      );
+      return res
+        .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+        .end(files.get("/invite.html")[0]);
+    }
     const session = login.session(req);
     if (
       path.startsWith("/api/cli/") ||
@@ -211,6 +247,11 @@ export function relay(env = process.env, identify, provider) {
   }
   const web = new WebSocketServer({
     noServer: true,
+    handleProtocols(protocols, req) {
+      if (req.url.endsWith("/dom") && protocols.has(progressProtocol))
+        return progressProtocol;
+      return protocols.values().next().value;
+    },
     maxPayload: 131072,
     perMessageDeflate: false,
   });
@@ -264,13 +305,15 @@ export function relay(env = process.env, identify, provider) {
     current.set(key, s);
     session.sockets.add(viewer);
     viewer.once("close", () => finish(s));
-    s.timer = setTimeout(() => finish(s), 12000);
+    s.timer = setTimeout(() => finish(s, 4013), 12000);
     agent.ws.send(
       JSON.stringify({
         ticket,
         app,
         channel,
-        modern: viewer.protocol === "kitedock.v2",
+        modern:
+          viewer.protocol === "kitedock.v2" ||
+          viewer.protocol === progressProtocol,
       }),
     );
   }
@@ -302,9 +345,13 @@ export function relay(env = process.env, identify, provider) {
       return accept(pipe, (ws) => {
         clearTimeout(s.timer);
         s.remote = ws;
-        forward(ws, s.viewer);
+        const progress = s.viewer.protocol === progressProtocol;
+        if (progress) s.viewer.send('{"type":"desktopReady"}');
+        forward(ws, s.viewer, progress);
         forward(s.viewer, ws);
-        ws.once("close", () => finish(s));
+        ws.once("close", (code) =>
+          finish(s, [4008, 4011, 4012].includes(code) ? code : 4010),
+        );
       });
     }
     const session = login.session(req);
@@ -325,6 +372,8 @@ export function relay(env = process.env, identify, provider) {
   const heartbeat = setInterval(() => {
     login.sweep();
     paired.sweep();
+    for (const [id, agent] of agents)
+      if (!config.keys.has(id) && !paired.get(id)) agent.ws.close(4004);
     for (const group of [web, pipe])
       for (const ws of group.clients) {
         if (!ws.alive) ws.terminate();
@@ -338,6 +387,7 @@ export function relay(env = process.env, identify, provider) {
   server.on("close", () => {
     clearInterval(heartbeat);
     paired.close();
+    config.invites.close();
   });
   return server;
 }

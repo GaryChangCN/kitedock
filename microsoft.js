@@ -53,6 +53,8 @@ export async function verifyIdentity(config, token, nonce) {
   }
   return {
     id: payload.oid.toLowerCase(),
+    // Used only to match a privately delivered invitation, never on its own.
+    ...(typeof payload.email === "string" ? { email: payload.email } : {}),
     name: label(payload.name),
     username: label(payload.preferred_username),
   };
@@ -80,6 +82,7 @@ export async function identifyMicrosoft(config, code, verifier, nonce) {
     code_verifier: verifier,
     redirect_uri: config.origin + "/auth/callback",
   });
+  if (!result.id_token) throw Error("Microsoft code exchange failed");
   return verifyIdentity(config, result.id_token, nonce);
 }
 

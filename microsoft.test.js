@@ -69,6 +69,20 @@ test("relay settings preserve Microsoft signing keys alongside static device key
 
 test("Microsoft ID tokens require valid signature, audience, tenant, validity and web nonce", async () => {
   const token = await sign();
+  assert.equal(
+    (
+      await verifyIdentity(
+        config,
+        await sign({ email: "invitee@example.org" }),
+        "login123",
+      )
+    ).email,
+    "invitee@example.org",
+  );
+  assert.equal(
+    (await verifyIdentity(config, token, "login123")).email,
+    undefined,
+  );
   assert.deepEqual(await verifyIdentity(config, token, "login123"), {
     id: oid,
     name: "",

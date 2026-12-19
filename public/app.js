@@ -517,7 +517,7 @@ function disconnect() {
   socket = null;
   status("已断开", "已断开画面与输入");
 }
-function connect() {
+function connect(attempt = 0) {
   if (!route) return;
   disconnect();
   if (document.hidden) {
@@ -525,11 +525,19 @@ function connect() {
     return;
   }
   $("#quality").hidden = true;
-  status("连接中", "正在连接 " + route.appName, "", true);
-  deadline = setTimeout(
-    () => choose("连接超时，请刷新设备列表或尝试另一通道。"),
-    20000,
-  );
+  status("连接中", "正在连接 " + route.appName, "正在连接中继服务器…", true);
+  const end = Date.now() + 90000;
+  function progress(message, failure) {
+    if (live || socket !== ws) return;
+    $("section p").textContent = message;
+    clearTimeout(deadline);
+    deadline = setTimeout(
+      () => {
+        if (!live && socket === ws) choose(failure);
+      },
+      Math.min(20000, end - Date.now()),
+    );
+  }
   const target = route.host + "/" + route.app;
   if (selected !== target) {
     if (selected) drafts.set(selected, $("#draft").value);
@@ -541,14 +549,35 @@ function connect() {
   const modern = mode === "frames" || typeof DecompressionStream === "function";
   const ws = (socket = new WebSocket(
     protocol + "//" + location.host + path,
-    modern ? "kitedock.v2" : [],
+    !modern
+      ? []
+      : mode === "dom"
+        ? ["kitedock.v2", "kitedock.dom.v3"]
+        : "kitedock.v2",
   ));
+  progress("正在连接中继服务器…", "中继连接超时，请检查网络后重试。");
+  ws.onopen = () =>
+    progress(
+      "中继已连接，等待被控电脑响应…",
+      "等待被控电脑超时，请确认客户端仍在共享。",
+    );
   ws.binaryType = "arraybuffer";
   let meta,
     previous,
     drawn = 0,
     ordered = Promise.resolve();
-  const decode = domDecoder();
+  const decode = domDecoder((received, total) =>
+    progress(
+      received === total
+        ? "首帧已收到，正在还原页面…"
+        : "正在接收 DOM 首帧 · " +
+            Math.floor((received / total) * 100) +
+            "%（" +
+            Math.ceil(total / 1024) +
+            " KB）",
+      "DOM 首帧接收超时，请检查网络或切换到画面流。",
+    ),
+  );
   ws.onmessage = ({ data }) => {
     if (socket !== ws) return;
     if (mode === "dom") {
@@ -572,6 +601,13 @@ function connect() {
   };
   async function receive(packet) {
     if (!(packet instanceof ArrayBuffer)) {
+      if (packet.type === "desktopReady") {
+        progress(
+          "被控电脑已响应，等待应用首帧…",
+          "应用未返回首帧，请检查应用窗口或切换到画面流。",
+        );
+        return;
+      }
       if (packet.type === "quality") {
         if (
           $("#quality").hidden &&
@@ -682,6 +718,18 @@ function connect() {
         .catch(() => {});
     if (e.code === 4001)
       return choose("另一页面已接管。点击开始控制可重新接管。");
+    if (e.code === 4013)
+      return choose("被控电脑已上线，但画面连接超时。请检查被控端网络后重试。");
+    if (!live && e.code === 4012)
+      return choose("无法采集或还原 DOM 首帧，请重试或改用画面流。");
+    const failedBeforeFrame = !live;
+    if (failedBeforeFrame && !document.hidden && attempt >= 2) {
+      return choose(
+        "连续 3 次未收到首帧（连接代码 " +
+          e.code +
+          "）。请检查网络，或尝试另一通道。",
+      );
+    }
     disconnect();
     if (document.hidden || e.code === 4008) return coldResume();
     status(
@@ -695,10 +743,13 @@ function connect() {
             route.appName +
             "。3 秒后自动重试。",
     );
-    retryTimer = setTimeout(connect, 3000);
+    retryTimer = setTimeout(
+      () => connect(failedBeforeFrame ? attempt + 1 : 0),
+      3000,
+    );
   };
 }
-$("#again").onclick = connect;
+$("#again").onclick = () => connect();
 $("#retry").onclick = $("#pause").onclick = () => {
   if (route) tabs.delete(tabId(route));
   choose();

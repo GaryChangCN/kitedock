@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>接受邀请 · KiteDock</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="signin">
+    <article>
+      <div class="brand">
+        <img src="/favicon.svg" width="30" height="30" alt="" /><strong
+          >Kite<span>Dock</span></strong
+        >
+      </div>
+      <h1>接受邀请</h1>
+      <p>
+        填写管理员邀请的邮箱和一次性邀请码，再选择同一邮箱的 Microsoft
+        账号。绑定后可直接登录。
+      </p>
+      <form id="invite" action="/auth/invite" method="post" autocomplete="off">
+        <label
+          >受邀邮箱<input
+            name="email"
+            type="email"
+            maxlength="254"
+            required
+            placeholder="you@example.com"
+        /></label>
+        <label
+          >一次性邀请码<input
+            name="code"
+            type="password"
+            autocomplete="one-time-code"
+            maxlength="64"
+            required
+            placeholder="粘贴管理员提供的邀请码"
+        /></label>
+        <button type="submit">继续使用 Microsoft 登录 →</button>
+      </form>
+      <a class="minor" href="/">已绑定？返回登录</a>
+    </article>
+  </body>
+</html>

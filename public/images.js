@@ -32,11 +32,36 @@ export function imageCache() {
 
 // Two independent, ordered binary streams: ordinary images and live previews.
 // A compressed DOM packet is decoded before subsequent messages are applied.
-export function domDecoder() {
+export function domDecoder(onProgress) {
   const parts = new Map();
+  let snapshot,
+    received = 0;
   return async function decode(data) {
     if (typeof data === "string") return JSON.parse(data);
-    const header = new DataView(data);
+    let header = new DataView(data);
+    if (header.getUint32(0) === 0 && header.getUint8(4) === 6) {
+      const total = header.getUint32(5);
+      const size = data.byteLength - 9;
+      if (
+        !onProgress ||
+        total > 16 * 1024 * 1024 ||
+        total <= 32768 ||
+        size !== Math.min(32768, total - received) ||
+        (snapshot && snapshot.length !== total)
+      )
+        throw Error("Invalid DOM snapshot size");
+      snapshot ??= new Uint8Array(total);
+      snapshot.set(new Uint8Array(data, 9), received);
+      received += size;
+      onProgress(received, total);
+      if (received < total) return null;
+      data = snapshot.buffer;
+      snapshot = null;
+      received = 0;
+      header = new DataView(data);
+      if (header.getUint32(0) !== 0 || header.getUint8(4) !== 1)
+        throw Error("Expected compressed DOM snapshot");
+    }
     if (header.getUint32(0) !== 0) return data;
     const kind = header.getUint8(4);
     if (kind === 1) {

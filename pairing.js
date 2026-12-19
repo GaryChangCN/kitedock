@@ -1,7 +1,7 @@
 import { validLabel } from "./label.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
-import { digest, random } from "./auth.js";
+import { digest, random, granted } from "./auth.js";
 
 import { deviceProvider } from "./microsoft.js";
 
@@ -102,7 +102,7 @@ export function pairing(config, provider = deviceProvider) {
       if (!result.id_token) return [403, { error: "denied" }];
       const profile = await provider.profile(config, result.id_token);
       const owner = config.identity(profile);
-      if (!owner || !config.owners.has(owner) || row.expires <= provider.now())
+      if (!owner || !granted(config, owner) || row.expires <= provider.now())
         return [403, { error: "denied" }];
       const account = config.account(owner);
       if (
@@ -124,11 +124,7 @@ export function pairing(config, provider = deviceProvider) {
   function get(id) {
     if (typeof id !== "string" || !/^kd_[a-f0-9]{32}$/.test(id)) return;
     const d = find.get(id);
-    if (
-      d &&
-      d.account === config.account(d.owner) &&
-      config.owners.has(d.owner)
-    )
+    if (d && d.account === config.account(d.owner) && granted(config, d.owner))
       return d;
   }
   return {

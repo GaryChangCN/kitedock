@@ -5,7 +5,26 @@ export const random = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
   createHash("sha256").update(value).digest("base64url");
 const sessionName = "__Host-kd_session";
-const stateName = "__Host-kd_state";
+const stateName = (state) => "__Host-kd_state_" + state;
+export function granted(config, owner) {
+  return config.owners.has(owner) || !!config.invites?.allows(owner);
+}
+
+// Only render fixed messages and validated UUIDs, never OAuth response text.
+function failure(res, reason, message, owner = "") {
+  res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>登录帮助 · KiteDock</title><script src="/theme.js"></script>
+    <link rel="stylesheet" href="/style.css"></head><body class="signin"><article>
+    <div class="brand"><img src="/favicon.svg" alt=""/><strong>Kite<span>Dock</span></strong></div>
+    <h1>登录未完成</h1><p>${message}</p>
+    ${owner ? '<p class="oid">对象 ID<br><code>' + owner + "</code></p>" : ""}
+    <a href="/auth/login">重新使用 Microsoft 登录 →</a>
+    <a class="minor" href="/invite">输入一次性邀请码</a>
+    <small>排查代码 · ${reason}</small>
+    </article></body></html>`);
+}
 const cookie = (name, value, seconds) =>
   name +
   "=" +
@@ -97,7 +116,8 @@ export function auth(config, identify = identifyMicrosoft) {
   function sweep() {
     const now = Date.now();
     for (const [k, s] of states) if (now >= s.expires) states.delete(k);
-    for (const [k, s] of sessions) if (now >= s.expires) revoke(k);
+    for (const [k, s] of sessions)
+      if (now >= s.expires || !granted(config, s.owner)) revoke(k);
   }
   async function handle(req, res, path) {
     const deny = () => res.writeHead(403).end("Access denied");
@@ -109,8 +129,36 @@ export function auth(config, identify = identifyMicrosoft) {
       res.setHeader("Set-Cookie", cookie(sessionName, "", 0));
       return res.writeHead(204).end();
     }
-    if (req.method !== "GET") return deny();
-    if (path === "/auth/login") {
+    let invite;
+    if (path === "/auth/invite" && req.method === "POST") {
+      if (
+        req.headers.origin !== config.origin ||
+        req.headers["content-type"]?.split(";")[0] !==
+          "application/x-www-form-urlencoded"
+      )
+        return failure(
+          res,
+          "INVITE_ORIGIN",
+          "无法验证邀请页面来源。请使用本站浏览器页面重新提交。",
+        );
+      let body = "";
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 2048) return res.writeHead(413).end();
+      }
+      const form = new URLSearchParams(body);
+      invite = config.invites.check(
+        form.get("email"),
+        form.get("code")?.trim(),
+      );
+      if (!invite)
+        return failure(
+          res,
+          "INVITE_INVALID",
+          "邮箱或邀请码不匹配，或邀请已使用或过期。请核对后重新输入。",
+        );
+    } else if (req.method !== "GET") return deny();
+    if (path === "/auth/login" || invite) {
       sweep();
       if (states.size >= 1024) return res.writeHead(429).end();
       const state = random(),
@@ -121,12 +169,13 @@ export function auth(config, identify = identifyMicrosoft) {
         binding,
         verifier,
         nonce,
-        expires: Date.now() + 300000,
+        invite,
+        expires: Date.now() + 600000,
       });
       const params = new URLSearchParams({
         client_id: config.client,
         redirect_uri: config.origin + "/auth/callback",
-        scope,
+        scope: invite ? scope + " email" : scope,
         nonce,
         response_type: "code",
         response_mode: "query",
@@ -138,7 +187,7 @@ export function auth(config, identify = identifyMicrosoft) {
       });
       return redirect(
         config.base + "authorize?" + params,
-        cookie(stateName, binding, 300),
+        cookie(stateName(state), binding, 600),
       );
     }
     if (path !== "/auth/callback") return deny();
@@ -146,14 +195,25 @@ export function auth(config, identify = identifyMicrosoft) {
     const state = params.get("state"),
       code = params.get("code"),
       saved = states.get(state);
-    if (
-      !code ||
-      !saved ||
-      saved.expires <= Date.now() ||
-      read(req, stateName) !== saved.binding
-    )
-      return deny();
+    if (!saved || saved.expires <= Date.now())
+      return failure(
+        res,
+        "LOGIN_EXPIRED",
+        "登录链接已过期、已使用或服务已重启。请重新登录，避免刷新回调页面。",
+      );
+    if (read(req, stateName(state)) !== saved.binding)
+      return failure(
+        res,
+        "LOGIN_COOKIE",
+        "找不到本次登录的 Cookie。请在同一浏览器完成登录，允许本站保存 Cookie。",
+      );
     states.delete(state);
+    if (!code)
+      return failure(
+        res,
+        "MICROSOFT_CANCELLED",
+        "Microsoft 未完成授权。请核对账号并重新登录。",
+      );
     let owner, profile;
     try {
       profile = await identify(config, code, saved.verifier, saved.nonce);
@@ -168,18 +228,29 @@ export function auth(config, identify = identifyMicrosoft) {
           .writeHead(502)
           .end("暂时无法连接 Microsoft 登录服务。请检查服务器网络后重新登录。");
       }
-      return deny();
+      return failure(
+        res,
+        error.message === "Microsoft code exchange failed"
+          ? "TOKEN_EXCHANGE"
+          : "TOKEN_VERIFY",
+        "Microsoft 身份校验失败。请从本站重新登录，若仍失败，将下方排查代码提供给管理员。",
+      );
     }
-    if (!owner) return deny();
-    if (!config.owners.has(owner)) {
-      res.setHeader("Content-Type", "text/plain; charset=utf-8");
-      return res
-        .writeHead(403)
-        .end(
-          "该 Microsoft 账号尚未获准。请让管理员将你的对象 ID 加入 MICROSOFT_ALLOWED_IDS。\n\n" +
-            owner,
-        );
-    }
+    if (!owner)
+      return failure(res, "MISSING_ID", "无法确认微软账号身份，请重新登录。");
+    if (saved.invite && !config.invites.bind(saved.invite, profile))
+      return failure(
+        res,
+        "INVITE_BIND",
+        "无法绑定。请确认微软账号返回的主邮箱与受邀邮箱一致，且邀请仍有效、账号尚未绑定。",
+      );
+    if (!granted(config, owner))
+      return failure(
+        res,
+        "NOT_ALLOWED",
+        "该 Microsoft 账号尚未获准。请使用邀请码绑定，或将下方对象 ID 提供给管理员。",
+        owner,
+      );
     revoke(read(req, sessionName));
     const id = random();
     if (sessions.size >= 128) revoke(sessions.keys().next().value);
@@ -193,7 +264,7 @@ export function auth(config, identify = identifyMicrosoft) {
       sockets: new Set(),
     });
     return redirect("/", [
-      cookie(stateName, "", 0),
+      cookie(stateName(state), "", 0),
       cookie(sessionName, id, 8 * 3600),
     ]);
   }
@@ -202,7 +273,9 @@ export function auth(config, identify = identifyMicrosoft) {
     sweep,
     session(req) {
       const s = find(req);
-      return s?.expires > Date.now() ? s : undefined;
+      return s?.expires > Date.now() && granted(config, s.owner)
+        ? s
+        : undefined;
     },
   };
 }

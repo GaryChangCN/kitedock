@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !auth.js
+!invite.js
 !relay.js
 !public/
 !public/*.html
