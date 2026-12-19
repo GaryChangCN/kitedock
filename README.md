@@ -2,9 +2,9 @@
 
 **你的 AI 编程遥控器**。从浏览器接着操作 Mac 上正在运行的 Codex 或 DeepSeek Harness。
 
-[官网](https://garychangcn.github.io/kitedock/) · [界面实拍](https://garychangcn.github.io/kitedock/#tour) · [快速开始](https://garychangcn.github.io/kitedock/#start) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
+[官网](https://kitedock.garychang.cn/) · [界面实拍](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
 
-[![KiteDock 远程会话实拍，浏览器中显示 Codex 的对话和文件变更](docs/assets/readme.png)](https://garychangcn.github.io/kitedock/#tour)
+[![KiteDock 远程会话实拍，浏览器中显示 Codex 的对话和文件变更](docs/assets/readme.png)](https://kitedock.garychang.cn/#tour)
 
 *截图来自 KiteDock 实际界面，使用演示设备、项目和对话。浏览器外框和示例地址为展示而绘制。*
 
