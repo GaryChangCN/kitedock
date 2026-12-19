@@ -98,6 +98,26 @@ test("a legacy viewer receives complete frames one at a time", (t) => {
   assert.equal(packets[2][0], 2);
   assert.equal(packets.length, 3);
 });
+test("a transient 1x1 DOM viewport keeps the last real size and all ordered edits", async () => {
+  const read = domDecoder();
+  const start = { type: "dom", root: 1, width: 3008, height: 1626 };
+  const tiny = {
+    type: "dom",
+    width: 1,
+    height: 1,
+    rows: [[4, "#", "content".repeat(800)]],
+    offsets: [[3, 0, 10000]],
+  };
+  assert.deepEqual(await read(JSON.stringify(start)), start);
+  const compressed = Uint8Array.from(encodePatch(tiny, true)).buffer;
+  for (const data of [compressed, JSON.stringify(tiny)])
+    assert.deepEqual(await read(data), { ...tiny, width: 3008, height: 1626 });
+  const resized = { type: "dom", width: 800, height: 800 };
+  assert.deepEqual(await read(JSON.stringify(resized)), resized);
+  assert.deepEqual(await read(compressed), { ...tiny, ...resized });
+  assert.deepEqual(await domDecoder()(compressed), tiny);
+});
+
 test("compressed patches can pass between interleaved image and preview chunks", async () => {
   const read = domDecoder(),
     packet = { type: "dom", rows: [[1, "#", "中文".repeat(4000)]] };

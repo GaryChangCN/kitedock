@@ -36,8 +36,29 @@ export function domDecoder(onProgress) {
   const parts = new Map();
   let snapshot,
     received = 0;
+  let width, height;
+  function parse(text) {
+    const packet = JSON.parse(text);
+    if (packet?.type !== "dom") return packet;
+    // Some hosts briefly report a 1x1 viewport during preview capture.
+    // Preserve ordered edits without scaling that single pixel to fill the viewer.
+    if (
+      packet.width === 1 &&
+      packet.height === 1 &&
+      !packet.root &&
+      width &&
+      height
+    ) {
+      packet.width = width;
+      packet.height = height;
+    } else {
+      width = packet.width;
+      height = packet.height;
+    }
+    return packet;
+  }
   return async function decode(data) {
-    if (typeof data === "string") return JSON.parse(data);
+    if (typeof data === "string") return parse(data);
     let header = new DataView(data);
     if (header.getUint32(0) === 0 && header.getUint8(4) === 6) {
       const total = header.getUint32(5);
@@ -81,7 +102,7 @@ export function domDecoder(onProgress) {
         }
         chunks.push(value);
       }
-      return JSON.parse(await new Blob(chunks).text());
+      return parse(await new Blob(chunks).text());
     }
     if (kind < 2 || kind > 5 || data.byteLength <= 5)
       throw Error("Unexpected chunk");
