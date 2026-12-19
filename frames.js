@@ -27,7 +27,7 @@ export function encodeFrame(bytes, previous) {
 
 // ACKs here refer to the viewer, independent of Chromium's screencast ACK.
 // Queue at most one unsent frame, so a slow receiver still gets the final pose.
-export function frameQueue(client, modern, onSize) {
+export function frameQueue(client, modern, onSize, canZoom = true) {
   const flying = new Map();
   let queued,
     last,
@@ -75,6 +75,7 @@ export function frameQueue(client, modern, onSize) {
           width,
           height,
           premultiplied,
+          ...(!canZoom && { canZoom: false }),
           ...(modern ? { seq: id, reuse } : {}),
         }),
       );
@@ -89,7 +90,7 @@ export function frameQueue(client, modern, onSize) {
       if (closed || !data || !(width > 0 && height > 0)) return release?.();
       queued?.release?.();
       queued = {
-        bytes: Buffer.from(data, "base64"),
+        bytes: Buffer.isBuffer(data) ? data : Buffer.from(data, "base64"),
         width,
         height,
         premultiplied,

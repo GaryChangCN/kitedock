@@ -548,7 +548,12 @@ main:not(:has(#keys:focus)) #caret,
   user-select: all;
 }
 .scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 8px;
+}
+.scope button:last-child {
+  grid-column: 1 / -1;
 }
 .guide-footer {
   margin-top: auto;
@@ -730,7 +735,7 @@ body:not(.choosing):has(#toolbar) .brand strong {
 .tab.loading {
   opacity: 0.55;
 }
-.symbol:is(.codex, .dsh) {
+.symbol:is(.codex, .dsh, .opencode, .antigravity) {
   width: 20px;
   height: 20px;
   padding: 1px;
@@ -740,6 +745,12 @@ body:not(.choosing):has(#toolbar) .brand strong {
   box-shadow:
     inset 0 1px 0 #ffffff30,
     inset 0 0 0 1px #14244914;
+}
+.symbol.opencode {
+  background: #242427;
+}
+.symbol.antigravity {
+  background: linear-gradient(135deg, #138987, #436cdc 70%);
 }
 .symbol.codex {
   background: linear-gradient(135deg, #3c567d, #152338);

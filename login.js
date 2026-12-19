@@ -184,7 +184,7 @@ export async function login(v) {
   console.log(
     "Paired " +
       d.label +
-      ". Choose what to share with kitedock dsh, kitedock codex or kitedock all.",
+      ". Run kitedock to select which apps to share.",
   );
 }
 export async function rename(label) {

@@ -1,6 +1,9 @@
 import { hostname } from "node:os";
 import { target } from "./bridge.js";
 
+import { applications } from "./public/apps.js";
+import { nativeTarget } from "./native.js";
+
 // Hosts own their app lists. Only server-registered routes can be opened.
 export const devices = [
   {
@@ -9,18 +12,20 @@ export const devices = [
     apps: [
       {
         id: "dsh",
-        label: "DeepSeek Harness",
+        ...applications.get("dsh"),
         profiles: ["@deepseek-ai/dsh-desktop"],
         page: /^dsh-app:\/\/app\//,
       },
       {
         id: "codex",
-        label: "Codex",
+        ...applications.get("codex"),
         profiles: ["Codex", "ChatGPT", "Codex/web/Codex"],
         page: /^app:\/\/-\/(?:index\.html)?(?:[?#]|$)/,
       },
+      ...[...applications].filter(([, app]) => app.native)
+        .map(([id, app]) => ({ id, ...app })),
     ],
-    resolve: target,
+    resolve: (app) => app.native ? nativeTarget(app) : target(app),
   },
 ];
 export const channels = ["dom", "frames"];
@@ -29,7 +34,7 @@ export function route(path, hosts = devices) {
   if (!match) return;
   const host = hosts.find((h) => h.id === match[1]);
   const app = host?.apps.find((a) => a.id === match[2]);
-  if (!app || !channels.includes(match[3])) return;
+  if (!app || !(app.channels ?? channels).includes(match[3])) return;
   return {
     key: host.id + "/" + app.id,
     channel: match[3],
@@ -45,7 +50,7 @@ export function catalog(hosts = devices) {
         host.apps.map(async (app) => ({
           id: app.id,
           label: app.label,
-          channels,
+          channels: app.channels ?? channels,
           online: await host.resolve(app).then(
             () => true,
             () => false,

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KiteDock 鸢坞 · 你的 AI 编程遥控器</title>
-  <meta name="description" content="用浏览器遥控 Mac 上正在运行的 Codex 和 DeepSeek Harness。回到原来的会话，查看进度、补充需求、确认操作。中继可自行部署到 NAS 或云服务器。">
+  <meta name="description" content="用浏览器遥控 Mac 上正在运行的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。回到原来的会话，查看进度、补充需求、确认操作。中继可自行部署到 NAS 或云服务器。">
   <meta name="theme-color" content="#e4f1ff">
   <link rel="canonical" href="https://kitedock.garychang.cn/">
   <meta property="og:url" content="https://kitedock.garychang.cn/">
   <meta property="og:title" content="KiteDock · 你的 AI 编程遥控器">
-  <meta property="og:description" content="人离开电脑，也能在浏览器里接着操作 Mac 上的 Codex 和 DeepSeek Harness。">
-  <meta property="og:image" content="https://kitedock.garychang.cn/assets/preview.png">
+  <meta property="og:description" content="人离开电脑，也能在浏览器里接着操作 Mac 上的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。">
+  <meta property="og:image" content="https://kitedock.garychang.cn/assets/readme.png">
   <link rel="icon" href="assets/kite.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -47,7 +47,7 @@
   <main>
     <section class="hero" aria-labelledby="headline">
       <h1 id="headline">你的 AI 编程<span>遥控器<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
-      <p>用浏览器接着操作 Mac 上的 <b>Codex</b> 和 <b>DeepSeek Harness</b>。<br>看进度、补一句需求、确认下一步，都在原来的会话里。</p>
+      <p>用浏览器接着操作 Mac 上的 AI 编程工具，回到原来的会话。<br><b>Codex</b> · <b>DeepSeek Harness</b> · <b>OpenCode</b> · <b>Antigravity</b></p>
       <div class="actions">
         <a class="primary" href="#start">快速开始 <svg><use href="#arrow"/></svg></a>
         <button class="install copy" title="复制 Mac 客户端安装命令" aria-label="复制 Mac 客户端安装命令"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
@@ -104,15 +104,16 @@
         <ol>
           <li><h3>部署自己的中继</h3><p>用 Docker Compose 部署到 NAS 或云服务器，配置 HTTPS、Microsoft 登录和账号白名单。</p>
             <div class="links"><a href="https://github.com/GaryChangCN/kitedock#在-nas-部署">NAS 指南 <svg><use href="#out"/></svg></a><a href="https://github.com/GaryChangCN/kitedock#独立服务器部署">云服务器指南 <svg><use href="#out"/></svg></a></div></li>
-          <li><h3>在 Mac 上配对并启动共享</h3><p>需要 Node.js 22 或更高版本。把示例域名换成你的中继域名。首次启用调试前，先保存工作并完全退出对应应用。</p></li>
+          <li><h3>在 Mac 上配对并启动共享</h3><p>需要 Node.js 22 或更高版本。把示例域名换成你的中继域名。选择要共享的应用，按提示启动并共享窗口。</p></li>
           <li><h3>从另一台设备打开浏览器</h3><p>访问自己的中继网址，用同一个 Microsoft 账号登录。选择电脑、应用和通道，点击「开始控制」。</p></li>
         </ol>
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · 终端</div>
-          <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button></div>
+          <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
+          <p class="requirements" aria-live="polite">先保存工作，用 ⌘Q 完全退出 Codex，再按下方命令开启本地调试。</p>
           <div class="cmd"><span>安装客户端</span><code>npm i -g kitedock</code><button class="copy" aria-label="复制安装命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>首次配对</span><code>kitedock login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd"><span>仅在本机开启调试</span><code id="launch">open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0</code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span id="launch-label">仅在本机开启调试</span><code id="launch">open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0</code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>保持前台运行，按 Ctrl+C 停止共享</span><code id="share">kitedock codex</code><button class="copy" aria-label="复制共享命令"><svg><use href="#copy"/></svg></button></div>
         </div>
       </div>
@@ -122,10 +123,10 @@
       <div class="questions">
         <details open><summary>电脑合盖、休眠了还能连吗？</summary><p>被控 Mac 需要保持唤醒、联网，应用和 KiteDock 客户端都要在运行。合盖后如果进入休眠，连接会中断。中继负责登录、设备管理和转发连接，任务仍在 Mac 上运行。</p></details>
         <details><summary>和只同步对话的远程工具有什么区别？</summary><p>只收发消息时，聊天界面就够了。KiteDock 让你直接操作桌面应用的主窗口，可以切换会话、展开文件改动、点击操作按钮。独立弹窗和系统级界面可能无法显示。</p></details>
-        <details><summary>DOM 流和画面流怎么选？</summary><p>读代码、选文字、看长对话，先用 DOM 流。它在浏览器里重建界面，后续只传变化。看图、动画或遇到排版不完整时，切换到直接传输应用画面的画面流。</p></details>
+        <details><summary>DOM 流和画面流怎么选？</summary><p>OpenCode 和 Antigravity 独立桌面版目前只支持画面流。使用 Codex 和 DeepSeek Harness 读代码、选文字、看长对话，先用 DOM 流。它在浏览器里重建界面，后续只传变化。看图、动画或遇到排版不完整时，切换到直接传输应用画面的画面流。</p></details>
         <details><summary>能看到其他窗口吗？控制权限有多大？</summary><p>默认共享范围是你启动共享的应用主窗口。获准的控制者可以读取其中的内容、输入文字和批准请求，可能借助应用访问文件或执行命令。请只授权可信账号。<a href="https://github.com/GaryChangCN/kitedock#安全与撤销">安全与撤销指南 ↗</a></p></details>
         <details><summary>连接需要打洞吗？流量经过哪里？</summary><p>Mac 主动通过 WSS 连接自托管中继，浏览器也连接这台中继，双方经它转发画面和输入。无需在 Mac 所在的网络做端口映射或打洞。中继可以接触会话内容，请部署在你信任的主机上。</p></details>
-        <details><summary>可以直接用这个网站连接吗？</summary><p>这里是静态产品介绍页。请先部署自己的中继，再从你的域名登录。控制端使用浏览器，被控端当前内置 macOS 上的 Codex 和 DeepSeek Harness 发现规则。</p></details>
+        <details><summary>可以直接用这个网站连接吗？</summary><p>这里是静态产品介绍页。请先部署自己的中继，再从你的域名登录。控制端用浏览器，被控端用 Mac。OpenCode 和 Antigravity 需要 0.9.0 或更高版本的客户端和中继。</p></details>
       </div>
     </section>
   </main>

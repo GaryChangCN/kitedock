@@ -1,4 +1,4 @@
-const apps = { codex: "Codex", dsh: '"DeepSeek Harness"' };
+import { applications, legacyApps } from "./apps.js";
 
 export function loginCommand(origin) {
   if (/^https:\/\/\[[a-f0-9:]+\](:\d+)?$/i.test(origin))
@@ -8,18 +8,15 @@ export function loginCommand(origin) {
 }
 
 export function shareCommands(scope) {
-  if (scope !== "all" && !Object.hasOwn(apps, scope))
-    throw Error("Unknown app");
-  const targets = scope === "all" ? Object.values(apps) : [apps[scope]];
-  return [
-    ...targets.map(
-      (name) =>
-        "open -a " +
-        name +
-        " --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
-    ),
-    "kitedock " + scope,
-  ];
+  const ids = scope === "all" ? legacyApps : [scope];
+  const commands = ids.map((id) => {
+    const app = applications.get(id);
+    if (!app) throw Error("Unknown app");
+    const name = app.label.includes(" ") ? '"' + app.label + '"' : app.label;
+    return "open -a " + name + (app.native ? "" :
+      " --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0");
+  });
+  return [...commands, "kitedock " + scope];
 }
 
 function command(text) {
@@ -70,11 +67,12 @@ export function setupGuide(root, { back, finish }) {
     <div class="guide-page" hidden>
       <div><strong>在被控 Mac 上选择要共享的应用</strong>
         <div class="scope" role="group" aria-label="共享范围">
-          <button value="codex">Codex</button><button value="dsh">DeepSeek Harness</button><button value="all">两者</button>
+          <button value="codex">Codex</button><button value="dsh">DeepSeek Harness</button>
+          <button value="opencode">OpenCode</button><button value="antigravity">Antigravity</button>
+          <button value="all">Codex + DeepSeek Harness</button>
         </div>
       </div>
-      <div><strong>开启本地调试</strong> · 已开启可跳过<br>
-        保存工作，用 ⌘Q 完全退出所选应用，再在终端运行下方命令。
+      <div><div class="launch-hint"></div>
         <div class="launch"></div>
       </div>
       <div><strong>启动共享</strong> · 已配对的电脑无需重新登录
@@ -85,7 +83,7 @@ export function setupGuide(root, { back, finish }) {
     <div class="guide-page" hidden>
       <div><strong>在控制端打开本站</strong><br>登录同一个 Microsoft 账号，在「我的设备」里选择在线电脑，再选择应用。</div>
       <div><strong>选择控制通道</strong><br>阅读和复制文字建议用 DOM 流。图片或预览显示不完整时，切换到画面流。然后点击「开始控制」。</div>
-      <div><strong>找不到电脑或应用未就绪？</strong><br>在被控 Mac 上另开终端，运行下方命令核对站点和设备名。若应用显示 unavailable，回到上一步开启本地调试。</div>
+      <div><strong>找不到电脑或应用未就绪？</strong><br>在被控 Mac 上另开终端，运行下方命令核对站点和设备名。若应用显示 unavailable，回到上一步检查权限或本地调试。</div>
       <div class="status"></div>
     </div>
     <div class="guide-footer"><span role="status"></span><button class="next"></button></div>`;
@@ -108,6 +106,9 @@ export function setupGuide(root, { back, finish }) {
   find(".back").onclick = back;
   function choose(scope) {
     for (const b of choices) b.setAttribute("aria-pressed", b.value === scope);
+    find(".launch-hint").textContent = applications.get(scope)?.native
+      ? "打开 " + applications.get(scope).label + " 独立桌面版，仅保留一个主窗口。需要 macOS 14+、Xcode 命令行工具，并为终端授予屏幕录制和辅助功能权限。仅支持画面流。"
+      : "首次开启本地调试前请保存工作，用 ⌘Q 完全退出所选应用，再运行下方命令。";
     const commands = shareCommands(scope);
     find(".share").replaceChildren(command(commands.pop()));
     find(".launch").replaceChildren(...commands.map(command));
@@ -143,7 +144,7 @@ export function setupGuide(root, { back, finish }) {
   tabs.forEach((b, i) => (b.onclick = () => show(i)));
   for (const b of choices) b.onclick = () => choose(b.value);
   function open(step = 0, app) {
-    choose(app === "dsh" ? "dsh" : "codex");
+    choose(applications.has(app) ? app : "codex");
     show(step);
   }
   open();

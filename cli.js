@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
+import { applications, legacyApps } from "./public/apps.js";
 import { start } from "./client.js";
 import { createInterface } from "node:readline/promises";
 import { devices, catalog } from "./devices.js";
@@ -58,7 +59,10 @@ async function main() {
   kitedock rename "Home Mac"     Rename this paired computer
   kitedock dsh                   Share DeepSeek Harness
   kitedock codex                 Share Codex
-  kitedock all [--name "Home"]   Share both apps (optionally rename)
+  kitedock opencode              Share OpenCode (macOS native, frames)
+  kitedock antigravity           Share Antigravity desktop (macOS native, frames)
+  kitedock all [--name "Home"]   Share DeepSeek Harness and Codex (legacy)
+  kitedock start --apps opencode,antigravity   Share a custom selection
   kitedock status                Check pairing and local app availability
   kitedock logout
   kitedock --version
@@ -71,7 +75,7 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   }
   if (v.name !== undefined) {
     if (
-      !["login", "start", "all", "codex", "dsh"].includes(command) ||
+      (!["login", "start", "all"].includes(command) && !applications.has(command)) ||
       v.device !== undefined ||
       v["key-file"]
     )
@@ -97,13 +101,13 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     for (const a of local.apps)
       console.log(
         a.label +
-          (a.online ? " ready" : " unavailable (check local debugging)"),
+          (a.online ? " ready" : applications.get(a.id)?.native ? " unavailable (check window and macOS permissions)" : " unavailable (check local debugging)"),
       );
     return;
   }
   if (command && command !== "start") {
-    if (v.apps || !["dsh", "codex", "all"].includes(command)) throw Error();
-    v.apps = command === "all" ? "dsh,codex" : command;
+    if (v.apps || (command !== "all" && !applications.has(command))) throw Error();
+    v.apps = command === "all" ? legacyApps.join(",") : command;
   }
   let d;
   if (v["key-file"]) {
@@ -146,13 +150,16 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   }
   if (v.apps === undefined && interactive) {
     const choice = await ask(
-      "Share  1) DeepSeek Harness  2) Codex  3) Both  [1–3]: ",
+      "Share  1) DeepSeek Harness  2) Codex  3) Both\n       4) OpenCode  5) Antigravity  6) All four  [1–6]: ",
     );
     if (!choice) return;
     v.apps = new Map([
       ["1", "dsh"],
       ["2", "codex"],
-      ["3", "dsh,codex"],
+      ["3", legacyApps.join(",")],
+      ["4", "opencode"],
+      ["5", "antigravity"],
+      ["6", [...applications.keys()].join(",")],
     ]).get(choice);
   }
   if (!v.apps) throw Error();
@@ -165,6 +172,9 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     await rename(v.name);
     if (process.exitCode) return;
     d = credentials();
+  }
+  if (apps.some((app) => app.native)) {
+    console.log("Open one visible window per native app. macOS 14+, Xcode Command Line Tools, Screen Recording and Accessibility for this terminal are required.");
   }
   console.log("Sharing " + d.label + " via " + d.server);
   const stop = start({

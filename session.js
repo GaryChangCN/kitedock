@@ -1,3 +1,4 @@
+import { nativeSession } from "./native.js";
 import { frameQueue } from "./frames.js";
 import { WebSocket } from "ws";
 import { input } from "./bridge.js";
@@ -21,6 +22,13 @@ export async function connect(
   if (client.readyState !== WebSocket.OPEN) return;
   sessions.get(key)?.close(4001, "Replaced");
   sessions.set(key, client);
+  if (url?.native) {
+    client.once("close", () => {
+      if (sessions.get(key) === client) sessions.delete(key);
+    });
+    if (dom) return client.close(4010, "Native windows require frames");
+    return nativeSession(client, url, modern, () => sessions.get(key) === client);
+  }
   const cdp = new WebSocket(url, {
     handshakeTimeout: 3000,
     perMessageDeflate: false,

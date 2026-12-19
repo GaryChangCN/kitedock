@@ -11,6 +11,8 @@ export function symbol(id) {
   const glyphs = {
     close: "M6 6l12 12M18 6 6 18",
     device: "M5 4h14a2 2 0 012 2v10H3V6a2 2 0 012-2ZM2 19h20",
+    opencode: "M5 4h14v16H5zM10 10h4v5h-4z",
+    antigravity: "M3 17c6 0 5-12 9-12s3 12 9 12M9 17h6",
     codex: "M6 7l5 5-5 5m7 0h5",
     dsh: "M3 10c4-7 7 7 12 0l2-3M7 17l2-3c5-7 8 7 12 0",
   };
@@ -182,6 +184,7 @@ export function picker({ saved, save, launch, restore, account }) {
           ? "此设备离线，请在这台电脑上启动 kitedock。"
           : "正在等待客户端上报应用…",
     );
+    if (app && !app.channels.includes(draft.mode)) draft.mode = app.channels[0];
     for (const b of panel.querySelectorAll("[data-mode]")) {
       b.setAttribute("aria-pressed", b.dataset.mode === draft.mode);
       b.disabled = !app?.online || !app.channels.includes(b.dataset.mode);
@@ -245,7 +248,7 @@ export function picker({ saved, save, launch, restore, account }) {
     if (sameApp(app.id) && current.mode === draft.mode) return cancel();
     save("mirror.host", d.id);
     save("mirror.app." + d.id, app.id);
-    save("mirror.mode", draft.mode);
+    if (app.channels.length > 1) save("mirror.mode", draft.mode);
     close();
     launch({
       ...draft,

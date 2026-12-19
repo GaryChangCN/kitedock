@@ -209,7 +209,7 @@ async function jump(tab) {
       );
     save("mirror.host", tab.host);
     save("mirror.app." + tab.host, tab.app);
-    save("mirror.mode", tab.mode);
+    if (app.channels.length > 1) save("mirror.mode", tab.mode);
     launch({ ...tab, deviceName: host.label });
   } catch {
     if (!controller.signal.aborted)
@@ -712,7 +712,7 @@ function connect(attempt = 0) {
       }
       if (packet.width && packet.height) {
         meta = packet;
-        canZoom = !!meta.seq;
+        canZoom = !!meta.seq && meta.canZoom !== false;
       }
       return;
     }

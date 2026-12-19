@@ -58,7 +58,7 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
       const app = apps.find((a) => a.id === m?.app);
       if (
         !app ||
-        !["dom", "frames"].includes(m.channel) ||
+        !(app.channels ?? ["dom", "frames"]).includes(m.channel) ||
         !/^[\w-]{43}$/.test(m.ticket) ||
         pipes.size >= 8
       )

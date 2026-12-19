@@ -10,10 +10,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { settings, auth, digest, random } from "./auth.js";
 
-const labels = new Map([
-  ["dsh", "DeepSeek Harness"],
-  ["codex", "Codex"],
-]);
+import { applications } from "./public/apps.js";
 const files = new Map(
   [
     "index.html",
@@ -21,6 +18,7 @@ const files = new Map(
     "keyboard.js",
     "picker.js",
     "setup.js",
+    "apps.js",
     "latency.js",
     "style.css",
     "frame.html",
@@ -343,15 +341,15 @@ export function relay(env = process.env, identify, provider) {
       if (binary || raw.length > 1024) return ws.close(1008);
       try {
         const info = JSON.parse(raw);
-        if (!Array.isArray(info) || info.length > labels.size) throw Error();
+        if (!Array.isArray(info) || info.length > applications.size) throw Error();
         const apps = new Map();
         for (const { id, online } of info) {
-          if (!labels.has(id) || typeof online !== "boolean") throw Error();
+          if (!applications.has(id) || typeof online !== "boolean") throw Error();
           apps.set(id, {
             id,
-            label: labels.get(id),
+            label: applications.get(id).label,
             online,
-            channels: ["dom", "frames"],
+            channels: applications.get(id).channels,
           });
         }
         agent.apps = [...apps.values()];
@@ -443,7 +441,7 @@ export function relay(env = process.env, identify, provider) {
     }
     const session = login.session(req);
     const match =
-      /^\/mirror\/([a-z0-9_-]{1,40})\/(dsh|codex)\/(dom|frames)$/.exec(req.url);
+      /^\/mirror\/([a-z0-9_-]{1,40})\/([a-z0-9_-]{1,40})\/(dom|frames)$/.exec(req.url);
     if (!session || !match || req.headers.origin !== config.origin)
       return deny();
     if (!mayView(session, match[1])) return deny();
@@ -451,7 +449,7 @@ export function relay(env = process.env, identify, provider) {
     if (
       !agent ||
       agent.ws.readyState !== 1 ||
-      !agent.apps.some((a) => a.id === match[2])
+      !agent.apps.some((a) => a.id === match[2] && a.channels.includes(match[3]))
     )
       return deny();
     accept(web, (ws) => view(ws, session, agent, match[2], match[3]));

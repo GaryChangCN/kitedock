@@ -1,6 +1,6 @@
 # KiteDock · 鸢坞
 
-**你的 AI 编程遥控器**。从浏览器接着操作 Mac 上正在运行的 Codex 或 DeepSeek Harness。
+**你的 AI 编程遥控器**。从浏览器接着操作 Mac 上正在运行的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。
 
 [官网](https://kitedock.garychang.cn/) · [界面实拍](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
 
@@ -24,8 +24,8 @@
 ## 快速开始
 
 1. **搭中继**。选择 [NAS 部署](#在-nas-部署) 或 [独立服务器部署](#独立服务器部署)，配置 HTTPS、Microsoft 登录和白名单。官网是静态介绍页，登录请使用自己的中继域名。
-2. **配对 Mac**。安装 Node.js 22 或更高版本，在中继网页点击「添加电脑」，按指引安装客户端、配对并开启所选应用的本地调试。详见 [登录和连接电脑](#登录和连接电脑)。
-3. **开始共享**。在 Mac 的终端运行 `kitedock codex`、`kitedock dsh` 或 `kitedock all`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
+2. **配对 Mac**。安装 Node.js 22 或更高版本，在中继网页点击「添加电脑」，按指引安装客户端、配对并按应用提示配置权限。详见 [登录和连接电脑](#登录和连接电脑)。
+3. **开始共享**。在 Mac 的终端运行 `kitedock codex`、`kitedock dsh`、`kitedock opencode` 或 `kitedock antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
 4. **浏览器接手**。用同一账号登录自己的中继，选择电脑、应用和通道，点击「开始控制」。
 
 Mac 主动通过出站 WSS 连接中继，无需打洞或在 Mac 的网络上开放入站端口。中继负责账号验证、设备管理和转发连接，可以接触画面和输入内容。请在可信主机上部署。桌面客户端仅转发允许的操作，不向网页开放任意 CDP 指令。
@@ -95,7 +95,7 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.8.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.9.0 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
@@ -107,7 +107,20 @@ kitedock status
 
 本机 `~/.kitedock/device.json` 保存该设备专属凭据，不要复制到其他电脑。每个本地用户一次绑定一台服务器。登录后需在前台显式启动共享。
 
-若桌面应用未开启本地调试，先保存工作并正常退出目标应用，然后按需启动。绝不要将调试端口绑定到公网。已经运行的进程可能忽略新参数。
+### 选择共享的应用
+
+| Mac 应用 | 共享命令 | 可用通道 |
+| --- | --- | --- |
+| Codex | `kitedock codex` | DOM 流、画面流 |
+| DeepSeek Harness | `kitedock dsh` | DOM 流、画面流 |
+| OpenCode 桌面版 | `kitedock opencode` | 单窗口画面流 |
+| Antigravity 独立桌面版 | `kitedock antigravity` | 单窗口画面流 |
+
+**OpenCode 和 Antigravity** 需要客户端和中继均为 0.9.0 或以上。已有 Microsoft 配对可继续使用。请使用 macOS 14 或以上版本，安装 Xcode 命令行工具（`xcode-select --install`）。在「系统设置 → 隐私与安全性」中，给运行 KiteDock 的终端开启屏幕录制和辅助功能权限，然后重启终端。这些是系统级权限，请只授予可信终端，用完可以撤回。
+
+正常打开 OpenCode 或 Antigravity，每款应用仅留一个可见主窗口，保持在当前桌面，避免最小化。无需开启调试端口。首次使用会在本机用 Swift 编译窗口助手。支持点击、滚动、文字输入和常用编辑键，使用 PNG 画面流，暂不支持 DOM、远端缩放和画质切换。当前适配独立桌面版，不含终端 TUI 和 Antigravity IDE。窗口关闭、隐藏或出现多个主窗口时，连接可能中断。
+
+**Codex 和 DeepSeek Harness** 若未开启本地调试，先保存工作并正常退出目标应用，然后按需启动。绝不要将调试端口绑定到公网。已经运行的进程可能忽略新参数。
 
 ```sh
 open -a "DeepSeek Harness" --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0
@@ -119,7 +132,11 @@ open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-por
 ```sh
 kitedock dsh     # 仅 DeepSeek Harness
 kitedock codex   # 仅 Codex
-kitedock all     # 同时共享两者
+kitedock opencode      # 仅 OpenCode
+kitedock antigravity   # 仅 Antigravity
+kitedock all           # 保留原有范围，仅 DeepSeek Harness 和 Codex
+kitedock start --apps opencode,antigravity
+kitedock start --apps dsh,codex,opencode,antigravity
 ```
 
 用 `kitedock rename "工作电脑"` 给本机改名，或启动时运行 `kitedock all --name "家里的 Mac"`。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。静态密钥设备仍使用管理员配置的 ID。
@@ -143,7 +160,7 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 - DOM 流重建无脚本的文档，首次同步全量，后续有变化才发增量。新版两端会协商压缩较大的文档包，图片分块发送，让交互更新可以穿插传输。悬停和普通纵向滚动在本地预览，随后按远端滚动位置校正。桌面端空闲时等待文档、滚动或输入等事件唤醒采集，每隔约 650 毫秒复查布局。支持滚动、悬停、光标和部分选区。点 T 暂停远程输入，在浏览器中选择文字。外部资源、原生对话框和部分选区可能不完整。
 - 0.7.0 起，DOM 流对主窗口内可见的 Canvas、iframe、webview、embed 和 object 预览补充局部 WebP 画面。最多跟踪 6 个区域，活跃时约每 300 毫秒检查一个区域，连续两轮相同后逐步降频，单个静止区域最长约 1.8 秒检查一次。有键盘或点击等操作时会提前检查，画面有变化才传输。区域内的图像文字不能直接选取。独立窗口、系统预览、受保护内容和单独合成的原生视图可能无法显示。网页无法通过此功能读取任意文件或指定截图坐标。
 - 从 0.5.0 起，DOM 流支持已加载的 `<img>`，包括视口外的图片。桌面端将图片转成静态 WebP，通过 WebSocket 二进制帧发送，网页无需访问图片源站。同一连接按 SHA-256 去重，缓存命中只发 40 字节引用。缓存最多 256 项、16 MiB，断开或切换通道后清空。图片最长边限制为 2048 像素，单张编码后不超过 2 MiB。跨域图片仅尝试从当前页面已加载的资源中读取，源文件上限为 8 MiB。CSS 背景图、动图播放和无法读取的资源可切换到画面流查看。
-- 画面流支持三档画质，在放大镜菜单切换。「均衡」默认使用 WebP，「流畅」降低分辨率和编码质量，「无损」使用 PNG。桌面端不支持 WebP 时回退到 PNG。新版最多同时等待四帧的回执，网络拥塞时优先保留最新画面。旧客户端继续使用单帧 PNG。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
+- Codex 和 DeepSeek Harness 的画面流支持三档画质，在放大镜菜单切换。「均衡」默认使用 WebP，「流畅」降低分辨率和编码质量，「无损」使用 PNG。桌面端不支持 WebP 时回退到 PNG。新版最多同时等待四帧的回执，网络拥塞时优先保留最新画面。旧客户端继续使用单帧 PNG。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
 - 两种通道都仅控制匹配的应用主窗口。切换应用之前请核对目标，避免在远程界面处理密码和其他敏感资料。
 
 ## 安全与撤销
@@ -158,4 +175,4 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.8.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.9.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
