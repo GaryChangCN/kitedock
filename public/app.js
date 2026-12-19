@@ -62,7 +62,8 @@ $("#selectText").onclick = () => selectText(!reading);
 
 const profileButton = $("#profile"),
   accountMenu = $("#accountMenu");
-let profileKey, profileRequest;
+// One stylesheet for the current account and desktop, in this page only.
+let profileKey, profileRequest, lastStyle;
 function showProfile({ name = "", username = "" } = {}) {
   const label = name || username || "Microsoft 账号";
   $("#displayName").textContent = label;
@@ -77,6 +78,7 @@ function showProfile({ name = "", username = "" } = {}) {
 }
 async function account(signedIn, key) {
   profileButton.hidden = !signedIn;
+  if (!signedIn || profileKey !== key) lastStyle = null;
   if (!signedIn) {
     profileRequest?.abort();
     profileKey = undefined;
@@ -220,6 +222,7 @@ function restore() {
   if (live && !reading && form.hidden) keys.focus({ preventScroll: true });
 }
 function choose(message = "") {
+  if (!message) lastStyle = null;
   disconnect();
   switching?.abort();
   route = null;
@@ -480,6 +483,7 @@ document.addEventListener("visibilitychange", () => {
   deadline = setTimeout(coldResume, 4000);
 });
 window.addEventListener("pagehide", () => {
+  lastStyle = null;
   if (!socket) return;
   disconnect();
   autoResume = true;
@@ -489,6 +493,7 @@ window.addEventListener("pageshow", () => {
 });
 $("#manage").onclick = () => location.assign("/devices.html");
 $("#logout").onclick = async () => {
+  lastStyle = null;
   accountMenu.hidePopover();
   disconnect();
   try {
@@ -544,6 +549,8 @@ function connect(attempt = 0) {
     selected = target;
     $("#draft").value = drafts.get(target) || "";
   }
+  if (lastStyle?.target !== target) lastStyle = null;
+  const cached = lastStyle;
   const path = "/mirror/" + target + "/" + mode;
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const modern = mode === "frames" || typeof DecompressionStream === "function";
@@ -552,21 +559,35 @@ function connect(attempt = 0) {
     !modern
       ? []
       : mode === "dom"
-        ? ["kitedock.v2", "kitedock.dom.v3"]
+        ? ["kitedock.v2", "kitedock.dom.v3", "kitedock.dom.v4"]
         : "kitedock.v2",
   ));
   progress("正在连接中继服务器…", "中继连接超时，请检查网络后重试。");
-  ws.onopen = () =>
+  ws.onopen = () => {
+    if (ws !== socket) return;
+    if (cached && ws.protocol === "kitedock.dom.v4")
+      ws.send("dom:css:" + cached.digest);
     progress(
       "中继已连接，等待被控电脑响应…",
       "等待被控电脑超时，请确认客户端仍在共享。",
     );
+  };
   ws.binaryType = "arraybuffer";
   let meta,
     previous,
     drawn = 0,
     ordered = Promise.resolve();
-  const decode = domDecoder((received, total) =>
+  let lastReceipt = -Infinity;
+  const decode = domDecoder((received, total) => {
+    if (socket !== ws || ws.readyState !== 1 || live) return;
+    const now = performance.now();
+    if (
+      ws.protocol === "kitedock.dom.v4" &&
+      (now - lastReceipt >= 1000 || received === total)
+    ) {
+      ws.send("dom:progress");
+      lastReceipt = now;
+    }
     progress(
       received === total
         ? "首帧已收到，正在还原页面…"
@@ -575,9 +596,11 @@ function connect(attempt = 0) {
             "%（" +
             Math.ceil(total / 1024) +
             " KB）",
-      "DOM 首帧接收超时，请检查网络或切换到画面流。",
-    ),
-  );
+      received === total
+        ? "DOM 首帧解压超时，请重试或切换到画面流。"
+        : "DOM 首帧接收超时，请检查网络或切换到画面流。",
+    );
+  });
   ws.onmessage = ({ data }) => {
     if (socket !== ws) return;
     if (mode === "dom") {
@@ -642,6 +665,27 @@ function connect(attempt = 0) {
         if (!live || resized) fit();
         try {
           if (packet.root) {
+            if (
+              ws.protocol === "kitedock.dom.v4" &&
+              typeof packet.cssDigest === "string" &&
+              /^[\w-]{43}$/.test(packet.cssDigest)
+            ) {
+              if (packet.css === undefined) {
+                if (!cached || packet.cssDigest !== cached.digest)
+                  throw Error("Missing snapshot styles");
+                packet.css = cached.css;
+              }
+              if (typeof packet.css === "string" && profileKey)
+                lastStyle = {
+                  target,
+                  digest: packet.cssDigest,
+                  css: packet.css,
+                };
+            }
+            progress(
+              "首帧已解压，正在绘制桌面…",
+              "DOM 绘制超时，请重试或切换到画面流。",
+            );
             mirror?.clear();
             canPause = packet.canPause === true;
             canZoom = packet.canZoom === true;

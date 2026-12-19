@@ -2,6 +2,8 @@ import { readLabel } from "./label.js";
 import { invitations } from "./invite.js";
 import { pairing } from "./pairing.js";
 import http from "node:http";
+import { gzip, gunzip } from "node:zlib";
+import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -59,13 +61,76 @@ function device(req, config, paired) {
     return id;
 }
 const progressProtocol = "kitedock.dom.v3";
-function forward(src, dst, firstDOM = false) {
+const snapshotProtocol = "kitedock.dom.v4";
+const compress = promisify(gzip),
+  expand = promisify(gunzip);
+const maxPatch = 16 * 1024 * 1024;
+let optimizing = 0;
+
+// Only the first large snapshot is repacked. The relay keeps no cross-session
+// cache. Send the original compressed bytes if busy or the patch is unfamiliar.
+async function optimizeSnapshot(data, knownStyle) {
+  if (optimizing >= 2) return data;
+  optimizing++;
+  try {
+    const raw = await expand(data.subarray(5), { maxOutputLength: maxPatch });
+    const patch = JSON.parse(raw.toString());
+    if (
+      patch.type !== "dom" ||
+      !patch.root ||
+      typeof patch.css !== "string" ||
+      patch.css.length < 32768
+    )
+      return data;
+    patch.cssDigest = digest(patch.css);
+    if (knownStyle === patch.cssDigest) delete patch.css;
+    const json = JSON.stringify(patch);
+    if (Buffer.byteLength(json) > maxPatch) return data;
+    const bytes = await compress(json, { level: 6 });
+    return bytes.length + 5 < data.length
+      ? Buffer.concat([data.subarray(0, 5), bytes])
+      : data;
+  } catch {
+    return data;
+  } finally {
+    optimizing--;
+  }
+}
+
+function send(dst, data, binary) {
+  if (dst?.readyState !== 1) return;
+  if (dst.bufferedAmount > maxPatch) return dst.close(4011, "Backpressure");
+  dst.send(data, { binary });
+}
+
+function forwardDesktop(src, dst) {
+  let firstDOM =
+    dst.protocol === progressProtocol || dst.protocol === snapshotProtocol;
+  let backlog,
+    pendingBytes = 0;
+  function snapshot(data) {
+    if (dst.readyState !== 1) return;
+    if (data.length <= 32768) return send(dst, data, true);
+    for (let offset = 0; offset < data.length; offset += 32768) {
+      const header = Buffer.alloc(9);
+      header[4] = 6;
+      header.writeUInt32BE(data.length, 5);
+      send(
+        dst,
+        Buffer.concat([header, data.subarray(offset, offset + 32768)]),
+        true,
+      );
+    }
+  }
   src.on("message", (data, binary) => {
     if (src.readyState !== 1 || dst.readyState !== 1) return;
-    if (dst.bufferedAmount > 16 * 1024 * 1024)
-      return dst.close(4011, "Backpressure");
-    // Send the first compressed snapshot in ordered pieces. Older viewers
-    // and the desktop agent keep their existing wire format.
+    if (backlog) {
+      pendingBytes += data.length;
+      if (pendingBytes > maxPatch || backlog.length >= 512)
+        return dst.close(4011, "Backpressure");
+      backlog.push([data, binary]);
+      return;
+    }
     if (
       firstDOM &&
       binary &&
@@ -74,18 +139,19 @@ function forward(src, dst, firstDOM = false) {
       data[4] === 1
     ) {
       firstDOM = false;
-      for (let offset = 0; offset < data.length; offset += 32768) {
-        const header = Buffer.alloc(9);
-        header[4] = 6;
-        header.writeUInt32BE(data.length, 5);
-        dst.send(
-          Buffer.concat([header, data.subarray(offset, offset + 32768)]),
-        );
-      }
+      if (dst.protocol === progressProtocol) return snapshot(data);
+      // ws can deliver multiple messages in the same read. Never allow a
+      // subsequent mutation or image to overtake the asynchronous snapshot.
+      backlog = [];
+      optimizeSnapshot(data, dst.knownStyle).then((bytes) => {
+        snapshot(bytes);
+        for (const [chunk, isBinary] of backlog) send(dst, chunk, isBinary);
+        backlog = null;
+      });
       return;
     }
     if (binary || data.length > 4096) firstDOM = false;
-    dst.send(data, { binary });
+    send(dst, data, binary);
   });
 }
 export function relay(env = process.env, identify, provider) {
@@ -248,6 +314,8 @@ export function relay(env = process.env, identify, provider) {
   const web = new WebSocketServer({
     noServer: true,
     handleProtocols(protocols, req) {
+      if (req.url.endsWith("/dom") && protocols.has(snapshotProtocol))
+        return snapshotProtocol;
       if (req.url.endsWith("/dom") && protocols.has(progressProtocol))
         return progressProtocol;
       return protocols.values().next().value;
@@ -305,6 +373,23 @@ export function relay(env = process.env, identify, provider) {
     current.set(key, s);
     session.sockets.add(viewer);
     viewer.once("close", () => finish(s));
+    viewer.on("message", (raw, binary) => {
+      if (viewer.readyState !== 1) return;
+      if (viewer.protocol === snapshotProtocol && !binary && raw.length <= 64) {
+        const control = raw.toString();
+        // A ping can sit behind the snapshot for longer than a heartbeat.
+        // The browser sends receipts as it consumes chunks, in the reverse direction.
+        if (control === "dom:progress") {
+          viewer.alive = true;
+          return;
+        }
+        if (/^dom:css:[a-zA-Z0-9_-]{43}$/.test(control)) {
+          viewer.knownStyle = control.slice(8);
+          return;
+        }
+      }
+      send(s.remote, raw, binary);
+    });
     s.timer = setTimeout(() => finish(s, 4013), 12000);
     agent.ws.send(
       JSON.stringify({
@@ -313,7 +398,8 @@ export function relay(env = process.env, identify, provider) {
         channel,
         modern:
           viewer.protocol === "kitedock.v2" ||
-          viewer.protocol === progressProtocol,
+          viewer.protocol === progressProtocol ||
+          viewer.protocol === snapshotProtocol,
       }),
     );
   }
@@ -345,10 +431,11 @@ export function relay(env = process.env, identify, provider) {
       return accept(pipe, (ws) => {
         clearTimeout(s.timer);
         s.remote = ws;
-        const progress = s.viewer.protocol === progressProtocol;
+        const progress =
+          s.viewer.protocol === progressProtocol ||
+          s.viewer.protocol === snapshotProtocol;
         if (progress) s.viewer.send('{"type":"desktopReady"}');
-        forward(ws, s.viewer, progress);
-        forward(s.viewer, ws);
+        forwardDesktop(ws, s.viewer);
         ws.once("close", (code) =>
           finish(s, [4008, 4011, 4012].includes(code) ? code : 4010),
         );

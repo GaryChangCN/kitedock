@@ -988,3 +988,110 @@ test(
     await assert.rejects(domDecoder(() => {})(broken), /snapshot size/);
   },
 );
+
+test(
+  "DOM startup receipts keep a slow viewer live and style reuse respects mutation order",
+  { timeout: 6000 },
+  async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const { request, dial, login, host } = await fixture(t);
+    const cookie = await login(),
+      device = { Authorization: "Bearer " + key, "X-Mirror-Device": "pc" };
+    const agent = dial("/agent", device);
+    await once(agent, "open");
+    agent.send(JSON.stringify([{ id: "codex", online: true }]));
+    for (
+      let i = 0;
+      i < 30 && (await request("/api/devices", cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    const css = Array.from(
+      { length: 24000 },
+      (_, i) => ".style-" + i + "{color:blue; padding:" + (i % 100) + "px}",
+    ).join("\n");
+    async function round(style, known) {
+      const pending = once(agent, "message");
+      const viewer = new WebSocket(
+        "ws://" + host + "/mirror/pc/codex/dom",
+        ["kitedock.v2", "kitedock.dom.v3", "kitedock.dom.v4"],
+        { autoPong: false, headers: { Origin: origin, Cookie: cookie } },
+      );
+      t.after(() => viewer.terminate());
+      await once(viewer, "open");
+      assert.equal(viewer.protocol, "kitedock.dom.v4");
+      if (known) {
+        viewer.send("dom:css:" + known);
+        viewer.ping();
+        await once(viewer, "pong");
+      }
+      const { ticket, modern } = JSON.parse((await pending)[0]);
+      assert.equal(modern, true);
+      const messages = [];
+      viewer.on("message", (m, b) =>
+        messages.push(b ? Uint8Array.from(m).buffer : m.toString()),
+      );
+      const remote = dial("/stream", { ...device, "X-Mirror-Ticket": ticket });
+      await once(remote, "open");
+      const raw = encodePatch(
+        { root: 1, type: "dom", css: style, rows: [] },
+        true,
+      );
+      assert.ok(raw.length > 32768);
+      remote.send(raw);
+      remote.send('{"type":"dom","rows":[]}');
+      for (
+        let i = 0;
+        i < 100 && messages.at(-1) !== '{"type":"dom","rows":[]}';
+        i++
+      )
+        await wait(10);
+      const decode = domDecoder(() => {});
+      const packets = [];
+      for (const m of messages) {
+        const packet = await decode(m);
+        if (packet) packets.push(packet);
+      }
+      assert.deepEqual(
+        packets.map((m) => m.type),
+        ["desktopReady", "dom", "dom"],
+      );
+      assert.equal(packets[1].root, 1);
+      assert.equal(packets[1].cssDigest, digest(style));
+      assert.equal(packets[1].css, known === digest(style) ? undefined : style);
+      // No pong can pass the download. Chunk receipts still have a clear uplink.
+      async function heartbeat() {
+        const ping = Promise.all(
+          [agent, remote, viewer].map((ws) => once(ws, "ping")),
+        );
+        t.mock.timers.tick(20000);
+        await ping;
+        // Flush the desktop sockets' automatic pongs before advancing fake time.
+        await Promise.all(
+          [agent, remote].map(async (ws) => {
+            ws.ping();
+            await once(ws, "pong");
+          }),
+        );
+      }
+      for (let i = 0; i < 3; i++) {
+        await heartbeat();
+        const control = once(remote, "message");
+        viewer.send("dom:progress");
+        viewer.send("control");
+        assert.equal((await control)[0].toString(), "control");
+      }
+      const closed = once(viewer, "close");
+      await heartbeat();
+      const next = once(agent, "ping");
+      t.mock.timers.tick(20000);
+      await next;
+      agent.ping();
+      await once(agent, "pong");
+      assert.equal((await closed)[0], 1006);
+    }
+    await round(css);
+    await round(css, digest(css));
+    await round(css + "\n.updated{}", digest(css));
+  },
+);
