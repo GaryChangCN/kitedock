@@ -203,7 +203,13 @@
           </div>
           <span id="count"></span>
           <div id="hosts" class="options" role="group" aria-label="设备"></div>
+          <button id="addComputer" aria-controls="instructions" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14M12 5v14" /></svg
+            >添加电脑
+          </button>
         </aside>
+        <div id="instructions" hidden></div>
         <div id="details">
           <div id="notice" hidden role="status"></div>
           <div class="target">
@@ -255,6 +261,7 @@
           </div>
           <div class="step">应用</div>
           <div id="apps" class="options" role="group" aria-label="应用"></div>
+          <button id="setupHelp" hidden>查看启动共享的步骤</button>
           <div class="step">控制通道</div>
           <div id="channels" class="options" role="group" aria-label="控制通道">
             <button data-mode="dom">

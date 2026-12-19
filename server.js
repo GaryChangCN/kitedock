@@ -11,6 +11,7 @@ const assets = new Map(
     ["/dom.js", "dom.js", "text/javascript"],
     ["/images.js", "images.js", "text/javascript"],
     ["/frame.html", "frame.html", "text/html"],
+    ["/setup.js", "setup.js", "text/javascript"],
     ["/picker.js", "picker.js", "text/javascript"],
     ["/latency.js", "latency.js", "text/javascript"],
     ["/keyboard.js", "keyboard.js", "text/javascript"],

@@ -407,8 +407,8 @@ function status(name, title = "", description = "", spin = false) {
   $("#state").textContent = name;
   labelZoom();
   $("section").hidden = live;
-  $("h2").textContent = title;
-  $("p").textContent = description;
+  $("section h2").textContent = title;
+  $("section p").textContent = description;
   $(".pulse").hidden = !spin;
   $("#retry").hidden = live;
   $("#again").hidden = live || spin;

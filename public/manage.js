@@ -1,7 +1,10 @@
+import { setupGuide } from "./setup.js";
+
 const account = document.getElementById("account");
 const list = document.getElementById("computers");
-document.getElementById("login-command").textContent =
-  "kitedock login " + location.origin;
+setupGuide(document.getElementById("instructions"), {
+  finish: () => location.assign("/"),
+});
 async function load() {
   const response = await fetch("/api/paired");
   if (response.status === 403) return location.replace("/");

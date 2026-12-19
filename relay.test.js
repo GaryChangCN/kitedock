@@ -138,6 +138,7 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
   assert.match((await request("/")).text, /auth\/login/);
   assert.equal((await request("/api/me")).status, 401);
   assert.equal((await request("/app.js")).status, 401);
+  assert.equal((await request("/setup.js")).status, 401);
   assert.match(
     (await request("/favicon.svg")).headers["content-type"],
     /^image\/svg\+xml/,
@@ -148,6 +149,9 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
     "/favicon.svg",
   );
   const browser = await login();
+  const setup = await request("/setup.js", browser);
+  assert.equal(setup.status, 200);
+  assert.match(setup.headers["content-type"], /^text\/javascript/);
   for (const path of ["/", "/devices.html", "/login.html"]) {
     const page = await request(path, browser);
     assert.match(page.text, /rel="icon"[^>]+favicon.svg/);

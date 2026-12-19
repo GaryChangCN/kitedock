@@ -17,6 +17,7 @@ const files = new Map(
     "app.js",
     "keyboard.js",
     "picker.js",
+    "setup.js",
     "latency.js",
     "style.css",
     "frame.html",

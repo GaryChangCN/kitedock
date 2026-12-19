@@ -1,3 +1,5 @@
+import { setupGuide } from "./setup.js";
+
 const $ = (s) => document.querySelector(s);
 export function symbol(id) {
   const ns = "http://www.w3.org/2000/svg";
@@ -52,14 +54,41 @@ function options(list, items, value, select, empty) {
 export function picker({ saved, save, launch, restore, account }) {
   const panel = $("#routes"),
     start = $("#start"),
-    refresh = $("#refresh");
+    refresh = $("#refresh"),
+    add = $("#addComputer"),
+    instructions = $("#instructions");
   let devices = [],
     current,
     draft,
     request,
     timer,
     error = "",
+    relay = false,
+    guiding = false,
     explicit = false;
+  function back() {
+    if (!devices.length) return cancel();
+    guiding = false;
+    render();
+    $("#hosts [aria-pressed=true]")?.focus();
+  }
+  const guide = setupGuide(instructions, {
+    back,
+    async finish() {
+      // A manual refresh must wait for fresh devices even during a background poll.
+      request?.abort();
+      request = null;
+      if ((await load(true)) && guiding && devices.length) back();
+    },
+  });
+  function showGuide(step) {
+    guiding = true;
+    guide.open(step, draft.app);
+    render();
+    instructions.querySelector(".guide-tabs [aria-pressed=true]").focus();
+  }
+  add.onclick = () => showGuide(0);
+  $("#setupHelp").onclick = () => showGuide(1);
   const device = () => devices.find((d) => d.id === draft.host);
   const sameApp = (id) =>
     current && current.host === draft.host && current.app === id;
@@ -81,6 +110,19 @@ export function picker({ saved, save, launch, restore, account }) {
       apps = d?.apps || [],
       app = apps.find((a) => a.id === draft.app);
     const online = devices.filter((h) => !h.offline).length;
+    add.hidden = !relay;
+    add.setAttribute("aria-expanded", guiding);
+    instructions.hidden = !guiding;
+    $("#details").hidden = guiding;
+    $("#setupHelp").hidden = !relay || !d || !!app?.online;
+    if (guiding)
+      guide.update(
+        error ||
+          (devices.length
+            ? online + " 台在线"
+            : "尚未发现电脑，请确认已配对。"),
+        !!current || !!devices.length,
+      );
     $("#computer").textContent = d?.label || "选择设备";
     $("#presence").textContent = !d
       ? "待连接"
@@ -90,7 +132,10 @@ export function picker({ saved, save, launch, restore, account }) {
     $("#presence").classList.toggle("online", !!d && !d.offline);
     $("#count").textContent = devices.length
       ? online + " 台在线 · 共 " + devices.length + " 台"
-      : "";
+      : relay
+        ? "尚未添加电脑"
+        : "";
+    $("#hosts").hidden = relay && !devices.length;
     options(
       $("#hosts"),
       devices.map((h) => ({
@@ -102,9 +147,10 @@ export function picker({ saved, save, launch, restore, account }) {
             ? h.apps.filter((a) => a.online).length + " 个应用可用"
             : "正在同步应用",
       })),
-      draft.host,
+      guiding ? null : draft.host,
       (id) => {
-        if (id === draft.host) return;
+        if (id === draft.host) return guiding && back();
+        guiding = false;
         draft.host = id;
         explicit = true;
         selectApp();
@@ -183,6 +229,7 @@ export function picker({ saved, save, launch, restore, account }) {
   $("#cancel").onclick = cancel;
   panel.oncancel = (e) => {
     e.preventDefault();
+    if (guiding) return back();
     cancel();
   };
   for (const b of panel.querySelectorAll("[data-mode]"))
@@ -222,14 +269,16 @@ export function picker({ saved, save, launch, restore, account }) {
       if (!response.ok) throw Error();
       const next = await response.json();
       if (request !== controller) return;
-      account(
-        response.headers.get("X-Mirror-Auth") === "microsoft",
-        response.headers.get("X-KiteDock-User"),
-      );
+      relay = response.headers.get("X-Mirror-Auth") === "microsoft";
+      account(relay, response.headers.get("X-KiteDock-User"));
       if (!error && !force && JSON.stringify(next) === JSON.stringify(devices))
         return;
       error = "";
       devices = next;
+      if (relay && !devices.length && !guiding && !current) {
+        guiding = true;
+        guide.open();
+      }
       let d = device();
       if (!d || (!explicit && d.offline)) {
         d =
@@ -241,6 +290,7 @@ export function picker({ saved, save, launch, restore, account }) {
       }
       selectApp(draft.app);
       render();
+      return true;
     } catch {
       if (request === controller) {
         error = "设备列表获取失败，请检查网络后点击刷新。";
@@ -259,6 +309,7 @@ export function picker({ saved, save, launch, restore, account }) {
   });
   function open(active, message = "", preferred = active) {
     close();
+    guiding = false;
     current = active;
     explicit = !!preferred;
     draft = preferred

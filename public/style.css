@@ -421,23 +421,162 @@ main:not(:has(#keys:focus)) #caret,
   color: var(--critical);
   background: var(--critical-bg);
 }
-#instructions {
-  background: var(--soft);
-  padding: 18px;
-  border-radius: 12px;
-  margin: 18px 0;
-}
-#instructions p {
-  margin: 10px 0;
-  font-size: 13px;
-}
-.inventory code {
-  display: block;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
+#addComputer {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 40px;
+  background: var(--panel);
+  border-color: var(--line);
   color: var(--strong-blue);
 }
-
+#addComputer[aria-expanded="true"] {
+  background: var(--selected);
+  border-color: transparent;
+}
+#addComputer svg {
+  width: 16px;
+  height: 16px;
+}
+#setupHelp {
+  align-self: flex-start;
+  padding: 0 6px;
+  color: var(--strong-blue);
+}
+#routes .guide {
+  padding: clamp(16px, 3vw, 32px);
+  min-height: 470px;
+}
+.inventory .guide {
+  margin: 20px 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.guide-title,
+.guide-footer,
+.command,
+.scope,
+.guide-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.guide-title h2 {
+  margin: 0;
+  font-size: 19px;
+  color: var(--ink);
+}
+.guide .back,
+.command button,
+.guide summary {
+  cursor: pointer;
+  color: var(--strong-blue);
+  font-weight: 500;
+}
+.guide .back,
+.command button {
+  padding: 0 7px;
+}
+.guide-tabs,
+.scope {
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 12px;
+}
+.guide-tabs button,
+.scope button {
+  flex: 1;
+  padding: 0 4px;
+  gap: 5px;
+}
+.guide-tabs {
+  counter-reset: step;
+}
+.guide-tabs button::before {
+  counter-increment: step;
+  content: counter(step);
+  font-size: 11px;
+  border-radius: 50%;
+  background: var(--hover);
+  width: 18px;
+  line-height: 18px;
+}
+.guide button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--strong-blue);
+  box-shadow: 0 1px 4px #243a6020;
+  font-weight: 600;
+}
+.guide-tabs button[aria-pressed="true"]::before {
+  color: white;
+  background: #365fd9;
+}
+.guide-page {
+  display: grid;
+  gap: 16px;
+}
+.guide-page p {
+  margin: 0;
+  color: var(--secondary);
+}
+.guide-page strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.command {
+  background: var(--bar);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 5px 6px 12px;
+  margin: 7px 0;
+}
+.command code {
+  color: var(--ink);
+  font:
+    12px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.scope {
+  margin-top: 8px;
+}
+.guide-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.guide-footer .next {
+  min-height: 38px;
+}
+@media (max-width: 480px) {
+  .guide-tabs button,
+  .scope button {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .guide-tabs,
+  .scope {
+    gap: 2px;
+  }
+  .guide-tabs button::before {
+    display: none;
+  }
+  .guide .next {
+    padding: 0 8px;
+  }
+}
 #keys.composing {
   color: var(--strong-blue);
   caret-color: #3157c6;
@@ -1101,6 +1240,7 @@ form button {
   min-height: 38px;
   border-radius: 10px;
 }
+.guide .next,
 #start,
 #again,
 button[type="submit"],
@@ -1120,6 +1260,7 @@ button[type="submit"],
   font-size: 14px;
   font-weight: 550;
 }
+.guide .next:not(:disabled):hover,
 #start:not(:disabled):hover,
 #again:hover,
 button[type="submit"]:hover,
