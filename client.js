@@ -1,5 +1,4 @@
 import { WebSocket } from "ws";
-import { catalog } from "./devices.js";
 import { connect } from "./session.js";
 
 export function start({ url, id, key, apps, resolve, log = console.log }) {
@@ -29,14 +28,34 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
   const pipes = new Set();
   function register() {
     const ws = (agent = dial("/agent"));
-    let refresh;
-    async function update() {
-      const [device] = await catalog([{ id, apps, resolve }]);
-      if (ws.readyState !== 1) return;
-      ws.send(
-        JSON.stringify(device.apps.map(({ id, online }) => ({ id, online }))),
-      );
-      refresh = setTimeout(update, 15000);
+    // Probe independently. A first Swift build or a sleeping desktop must
+    // not hold back ready applications or repeatedly mark them offline.
+    const availability = apps.map(({ id }) => ({ id, online: false }));
+    const timers = new Set();
+    let report;
+    function publish() {
+      report = undefined;
+      if (!stopped && ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify(availability));
+    }
+    async function update(app, index) {
+      let online = false;
+      try {
+        await resolve(app);
+        online = true;
+      } catch {
+        // Other applications on the same Mac remain available.
+      }
+      if (stopped || ws.readyState !== WebSocket.OPEN) return;
+      if (availability[index].online !== online) {
+        availability[index].online = online;
+        report ??= setTimeout(publish, 30);
+      }
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        update(app, index);
+      }, 15000);
+      timers.add(timer);
     }
     ws.once("open", () => {
       failures = 0;
@@ -45,7 +64,8 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
           apps.map((a) => a.label).join(", ") +
           ". Press Ctrl+C to stop.",
       );
-      update();
+      report = setTimeout(publish, 40);
+      apps.forEach(update);
     });
     ws.on("message", (raw, binary) => {
       if (stopped || binary || raw.length > 512) return;
@@ -85,7 +105,8 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
         stopped = true;
         log("Device revoked. Run kitedock logout before pairing again.");
       }
-      clearTimeout(refresh);
+      clearTimeout(report);
+      for (const timer of timers) clearTimeout(timer);
       for (const p of pipes) p.terminate();
       if (!stopped) {
         log("Disconnected. Check server, device ID and key. Retrying…");

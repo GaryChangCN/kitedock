@@ -95,7 +95,7 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.9.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.9.1 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
@@ -106,6 +106,10 @@ kitedock status
 中继验证 Microsoft ID 令牌的签名、签发方、受众、有效期和租户，使用 [对象 ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference) 匹配白名单。邮箱和显示名称不会授予访问权限。设备归属按租户和对象 ID 隔离，允许不同账号使用相同设备名。服务器保存设备凭据摘要及归属，邀请记录保存在同一数据卷。
 
 本机 `~/.kitedock/device.json` 保存该设备专属凭据，不要复制到其他电脑。每个本地用户一次绑定一台服务器。登录后需在前台显式启动共享。
+
+### CLI 更新提醒
+
+从 0.9.1 起，在终端启动共享时，客户端会在后台向 npm 官方仓库查询 KiteDock 最新稳定版。每台 Mac 的同一用户每天最多查询一次，长时间运行也会检查。有新版时显示版本号和升级命令，不会自动安装或重启。检查不发送配对信息、应用内容或中继地址。设置 `NO_UPDATE_NOTIFIER=1` 可关闭提醒。CI 和非交互日志默认跳过。
 
 ### 选择共享的应用
 
@@ -175,4 +179,4 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.9.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.9.1`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

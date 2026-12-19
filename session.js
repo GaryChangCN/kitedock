@@ -5,6 +5,7 @@ import { input } from "./bridge.js";
 import { domStream } from "./dom-stream.js";
 
 const sessions = new Map();
+const pending = new Map();
 export async function connect(
   client,
   { key, channel, open, modern = client.protocol === "kitedock.v2" },
@@ -13,21 +14,33 @@ export async function connect(
   let capture,
     paused = false;
   client.on("error", () => client.terminate());
+  // Ownership follows the latest connection request, not discovery order.
+  // An old, slow window probe must never replace a newer controller.
+  pending.get(key)?.close(4001, "Replaced");
+  pending.set(key, client);
+  client.once("close", () => {
+    if (pending.get(key) === client) pending.delete(key);
+    if (sessions.get(key) === client) sessions.delete(key);
+  });
   let url;
   try {
     url = await open();
   } catch {
     return client.close(4010, "Application unavailable");
   }
-  if (client.readyState !== WebSocket.OPEN) return;
+  if (client.readyState !== WebSocket.OPEN || pending.get(key) !== client)
+    return;
+  pending.delete(key);
   sessions.get(key)?.close(4001, "Replaced");
   sessions.set(key, client);
   if (url?.native) {
-    client.once("close", () => {
-      if (sessions.get(key) === client) sessions.delete(key);
-    });
     if (dom) return client.close(4010, "Native windows require frames");
-    return nativeSession(client, url, modern, () => sessions.get(key) === client);
+    return nativeSession(
+      client,
+      url,
+      modern,
+      () => sessions.get(key) === client,
+    );
   }
   const cdp = new WebSocket(url, {
     handshakeTimeout: 3000,
@@ -131,7 +144,6 @@ export async function connect(
       }, 400);
   client.on("close", () => {
     clearInterval(fallback);
-    if (sessions.get(key) === client) sessions.delete(key);
     capture?.stop();
     video?.close();
     if (original || changing) call("Emulation.clearDeviceMetricsOverride");

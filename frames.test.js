@@ -135,3 +135,29 @@ test("compressed patches can pass between interleaved image and preview chunks",
   await assert.rejects(read(part(1, "bad gzip")));
   await assert.rejects(read(part(99, "bad type")));
 });
+
+test("stalled video closes after missing ACKs but not during an idle desktop", (t) => {
+  const { client, put, q, tick } = fixture(t);
+  const closed = [];
+  client.close = (code) => closed.push(code);
+  put(1);
+  q.ack(1);
+  tick(60000);
+  put(2);
+  tick(29999);
+  q.ack(1);
+  assert.deepEqual(closed, []);
+  tick(1);
+  assert.deepEqual(closed, [4011]);
+});
+
+test("a temporary one-pixel capture keeps previews and delivers ordered edits", async () => {
+  const decode = domDecoder();
+  await decode('{"type":"dom","root":1,"width":800,"height":600}');
+  const patch = await decode(
+    '{"type":"dom","width":1,"height":1,"previews":[],"rows":[[4,"#","edit"]]}',
+  );
+  assert.equal(patch.previews, undefined);
+  assert.equal(patch.width, 800);
+  assert.equal(patch.rows[0][2], "edit");
+});

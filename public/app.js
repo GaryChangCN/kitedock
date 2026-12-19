@@ -1,3 +1,4 @@
+import { applications } from "./apps.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
@@ -29,18 +30,29 @@ let mode,
   mirror,
   reading = false;
 let roundTrip = 170;
-const meter = latency((ms, timeout) => {
-  roundTrip = ms ?? 170;
-  for (const el of document.querySelectorAll(".rtt")) {
-    el.textContent = ms == null ? (timeout ? "未测得" : "— ms") : ms + " ms";
-    el.dataset.level =
-      ms == null ? "unknown" : ms < 100 ? "fast" : ms < 250 ? "medium" : "slow";
-    el.title = timeout
-      ? "未收到心跳回复，请确认客户端版本"
-      : "控制页经服务器到被控电脑的往返延迟，每 5 秒更新";
-    $("#expand").title = "展开工具栏 · " + el.title;
-  }
-});
+const meter = latency(
+  (ms, timeout) => {
+    roundTrip = ms ?? 170;
+    for (const el of document.querySelectorAll(".rtt")) {
+      el.textContent = ms == null ? (timeout ? "未测得" : "— ms") : ms + " ms";
+      el.dataset.level =
+        ms == null
+          ? "unknown"
+          : ms < 100
+            ? "fast"
+            : ms < 250
+              ? "medium"
+              : "slow";
+      el.title = timeout
+        ? "未收到心跳回复，请确认客户端版本"
+        : "控制页经服务器到被控电脑的往返延迟，每 5 秒更新";
+      $("#expand").title = "展开工具栏 · " + el.title;
+    }
+  },
+  (ws) => {
+    if (socket === ws && live) connect(0, true);
+  },
+);
 function selectText(enabled) {
   reading = enabled;
   $("#selectText").setAttribute("aria-pressed", enabled);
@@ -345,7 +357,9 @@ function labelZoom() {
   $("#normal").disabled = locked || remoteZoom === 100;
   $("#toolNote").textContent =
     !canZoom && live
-      ? "升级桌面客户端后可用"
+      ? applications.get(route?.app)?.native
+        ? "此应用仅支持本地显示缩放"
+        : "升级桌面客户端后可用"
       : reading
         ? "请先退出文字选择模式"
         : "";
@@ -466,11 +480,11 @@ function suspend() {
 function coldResume() {
   disconnect();
   if (document.hidden) autoResume = true;
-  else connect();
+  else connect(0, true);
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return suspend();
-  if (autoResume) return connect();
+  if (autoResume) return connect(0, true);
   if (!pausedAt) return;
   clearTimeout(idleTimer);
   if (socket?.readyState !== WebSocket.OPEN || Date.now() - pausedAt >= 90000)
@@ -489,7 +503,7 @@ window.addEventListener("pagehide", () => {
   autoResume = true;
 });
 window.addEventListener("pageshow", () => {
-  if (autoResume && !document.hidden) connect();
+  if (autoResume && !document.hidden) connect(0, true);
 });
 $("#manage").onclick = () => location.assign("/devices.html");
 $("#logout").onclick = async () => {
@@ -522,7 +536,9 @@ function disconnect() {
   socket = null;
   status("已断开", "已断开画面与输入");
 }
-function connect(attempt = 0) {
+// A hidden or temporarily offline tab must not take control back from another viewer.
+const viewerId = crypto.randomUUID();
+function connect(attempt = 0, recovering = false) {
   if (!route) return;
   disconnect();
   if (document.hidden) {
@@ -554,13 +570,17 @@ function connect(attempt = 0) {
   const path = "/mirror/" + target + "/" + mode;
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const modern = mode === "frames" || typeof DecompressionStream === "function";
+  const protocols = modern
+    ? mode === "dom"
+      ? ["kitedock.v2", "kitedock.dom.v3", "kitedock.dom.v4"]
+      : ["kitedock.v2"]
+    : [];
+  protocols.push(
+    (recovering ? "kitedock.resume." : "kitedock.viewer.") + viewerId,
+  );
   const ws = (socket = new WebSocket(
     protocol + "//" + location.host + path,
-    !modern
-      ? []
-      : mode === "dom"
-        ? ["kitedock.v2", "kitedock.dom.v3", "kitedock.dom.v4"]
-        : "kitedock.v2",
+    protocols,
   ));
   progress("正在连接中继服务器…", "中继连接超时，请检查网络后重试。");
   ws.onopen = () => {
@@ -603,6 +623,7 @@ function connect(attempt = 0) {
   });
   ws.onmessage = ({ data }) => {
     if (socket !== ws) return;
+    meter.activity();
     if (mode === "dom") {
       ordered = ordered
         .then(async () => {
@@ -752,22 +773,29 @@ function connect(attempt = 0) {
   }
   ws.onclose = (e) => {
     if (ws !== socket) return;
-    if (e.code === 4004) return location.replace("/");
-    if (e.code === 4003) return location.replace("/");
+    if (e.code === 4004 || e.code === 4003) return location.replace("/");
     if (e.code === 1006)
-      fetch("/api/devices")
+      fetch("/api/devices", { signal: AbortSignal.timeout(5000) })
         .then((r) => {
-          if (r.status === 401) location.replace("/");
+          if (r.status === 401 && !socket && route && tabId(route) === target)
+            location.replace("/");
         })
         .catch(() => {});
     if (e.code === 4001)
-      return choose("另一页面已接管。点击开始控制可重新接管。");
+      return choose("另一页面正在控制这个应用。如需切回，请选择「接管控制」。");
     if (e.code === 4013)
       return choose("被控电脑已上线，但画面连接超时。请检查被控端网络后重试。");
-    if (!live && e.code === 4012)
+    if (!live && e.code === 4012 && mode === "dom")
       return choose("无法采集或还原 DOM 首帧，请重试或改用画面流。");
     const failedBeforeFrame = !live;
+    const native = applications.get(route.app)?.native;
     if (failedBeforeFrame && !document.hidden && attempt >= 2) {
+      if (native && e.code === 4010)
+        return choose(
+          "无法读取 " +
+            route.appName +
+            "。请检查 Mac 上的可见窗口、屏幕录制和辅助功能权限。",
+        );
       return choose(
         "连续 3 次未收到首帧（连接代码 " +
           e.code +
@@ -779,16 +807,18 @@ function connect(attempt = 0) {
     status(
       "连接中断",
       e.code === 4012 ? "DOM 流连接中断" : "暂时无法连接 " + route.appName,
-      e.code === 4012
-        ? "可以返回设置，改用画面流。3 秒后自动重试。"
-        : "请确认 " +
+      native && e.code === 4010
+        ? "请保持一个主窗口可见，并确认终端有屏幕录制和辅助功能权限。3 秒后自动重试。"
+        : e.code === 4012
+          ? "可以返回设置，改用画面流。3 秒后自动重试。"
+          : "请确认 " +
             route.deviceName +
             " 仍在线，并已共享 " +
             route.appName +
             "。3 秒后自动重试。",
     );
     retryTimer = setTimeout(
-      () => connect(failedBeforeFrame ? attempt + 1 : 0),
+      () => connect(failedBeforeFrame ? attempt + 1 : 0, true),
       3000,
     );
   };

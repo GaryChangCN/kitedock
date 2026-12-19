@@ -31,32 +31,45 @@ export function mirrorDOM(frame) {
     const key = nodeKeys.get(node);
     if (key !== undefined) {
       release(key);
+      if (previews.has(key)) removePreview(key);
       nodes.delete(key);
     }
   }
   const images = imageCache();
   const previews = new Map();
+  function removePreview(key) {
+    const preview = previews.get(key);
+    preview.img.remove();
+    if (preview.url) URL.revokeObjectURL(preview.url);
+    previews.delete(key);
+  }
   function clearPreviews() {
-    for (const { img, url } of previews.values()) {
-      img.remove();
-      if (url) URL.revokeObjectURL(url);
-    }
-    previews.clear();
+    for (const key of previews.keys()) removePreview(key);
   }
   function placePreviews(packet) {
-    clearPreviews();
+    // A geometry update changes revisions for all previews. Move existing
+    // images in place while waiting for their next capture.
+    const keep = new Set();
     for (const [key, revision, left, top, width, height] of packet.previews) {
       if (!nodes.has(key)) continue;
-      const img = document.createElement("img");
-      img.className = "preview";
-      img.alt = "";
-      img.style.left = (left * 100) / packet.width + "%";
-      img.style.top = (top * 100) / packet.height + "%";
-      img.style.width = (width * 100) / packet.width + "%";
-      img.style.height = (height * 100) / packet.height + "%";
-      surface.insertBefore(img, caret);
-      previews.set(key, { revision, img });
+      keep.add(key);
+      let preview = previews.get(key);
+      if (!preview) {
+        const img = document.createElement("img");
+        img.className = "preview";
+        img.alt = "";
+        surface.insertBefore(img, caret);
+        preview = { img };
+        previews.set(key, preview);
+      }
+      preview.revision = revision;
+      const { style } = preview.img;
+      style.left = (left * 100) / packet.width + "%";
+      style.top = (top * 100) / packet.height + "%";
+      style.width = (width * 100) / packet.width + "%";
+      style.height = (height * 100) / packet.height + "%";
     }
+    for (const key of previews.keys()) if (!keep.has(key)) removePreview(key);
   }
   const revisions = new Map();
   const urls = new Map();

@@ -32,12 +32,23 @@ export function frameQueue(client, modern, onSize, canZoom = true) {
   let queued,
     last,
     timer,
+    ackTimer,
     closed = false,
     seq = 0,
     outstanding = 0,
     next = 0;
   let windowSize = modern ? 4 : 1,
     baseline = Infinity;
+  // Heartbeat messages can still arrive if the browser image decoder
+  // stalls. Reconnect instead of keeping a permanently full frame queue.
+  function watchAcks() {
+    clearTimeout(ackTimer);
+    if (!flying.size || closed) return;
+    ackTimer = setTimeout(() => {
+      if (!closed && flying.size && client.readyState === 1)
+        client.close(4011, "Frame acknowledgement timeout");
+    }, 30000);
+  }
   function drain() {
     clearTimeout(timer);
     if (
@@ -80,6 +91,7 @@ export function frameQueue(client, modern, onSize, canZoom = true) {
         }),
       );
     flying.set(id, { at: Date.now(), size: payload.length });
+    if (flying.size === 1) watchAcks();
     outstanding += payload.length;
     next = Date.now() + 32;
     client.send(payload);
@@ -103,6 +115,7 @@ export function frameQueue(client, modern, onSize, canZoom = true) {
       const sent = flying.get(id);
       if (!sent) return;
       flying.delete(id);
+      watchAcks();
       outstanding -= sent.size;
       if (modern) {
         const elapsed = Date.now() - sent.at;
@@ -120,6 +133,7 @@ export function frameQueue(client, modern, onSize, canZoom = true) {
     close() {
       closed = true;
       clearTimeout(timer);
+      clearTimeout(ackTimer);
       queued = last = null;
       flying.clear();
     },

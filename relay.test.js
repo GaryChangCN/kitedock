@@ -1095,3 +1095,82 @@ test(
     await round(css + "\n.updated{}", digest(css));
   },
 );
+
+test(
+  "automatic retries cannot displace another page, but manual takeover still works",
+  { timeout: 5000 },
+  async (t) => {
+    const { dial, login, request } = await fixture(t);
+    const headers = { Cookie: await login(), Origin: origin };
+    const agent = dial("/agent", {
+      Authorization: "Bearer " + key,
+      "X-Mirror-Device": "pc",
+    });
+    await once(agent, "open");
+    agent.send('[{"id":"opencode","online":true}]');
+    for (
+      let i = 0;
+      i < 40 && (await request("/api/devices", headers.Cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    const path = "/mirror/pc/opencode/frames";
+    const open = (type, page) =>
+      dial(path, headers, ["kitedock.v2", "kitedock." + type + "." + page]);
+    const active = open("viewer", alice);
+    await once(active, "open");
+    const passive = open("resume", bob);
+    assert.equal((await once(passive, "close"))[0], 4001);
+    assert.equal(active.readyState, WebSocket.OPEN);
+    const old = once(active, "close");
+    const recovered = open("resume", alice);
+    await once(recovered, "open");
+    assert.equal((await old)[0], 4001);
+    const replaced = once(recovered, "close");
+    const manual = open("viewer", bob);
+    await once(manual, "open");
+    assert.equal((await replaced)[0], 4001);
+    assert.equal(manual.readyState, WebSocket.OPEN);
+    const [error] = await once(
+      dial("/mirror/pc/opencode/dom", headers),
+      "error",
+    );
+    assert.match(error.message, /403/);
+  },
+);
+
+test(
+  "a slow native helper does not block reporting other apps",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, login, request } = await fixture(t);
+    const cookie = await login();
+    let ready;
+    const pending = new Promise((resolve) => {
+      ready = resolve;
+    });
+    const stop = start({
+      url: "ws://" + host,
+      id: "pc",
+      key,
+      log() {},
+      apps: [{ id: "codex" }, { id: "opencode" }],
+      resolve: async (app) => (app.id === "opencode" ? pending : "ok"),
+    });
+    t.after(stop);
+    for (const expected of [false, true]) {
+      let apps;
+      for (let i = 0; i < 100; i++) {
+        apps = JSON.parse((await request("/api/devices", cookie)).text)[0]
+          ?.apps;
+        if (apps?.[1].online === expected) break;
+        await wait(10);
+      }
+      assert.deepEqual(
+        apps.map((a) => a.online),
+        [true, expected],
+      );
+      ready("ok");
+    }
+  },
+);

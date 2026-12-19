@@ -15,6 +15,7 @@ final class Window {
     let id: CGWindowID
     let filter: SCContentFilter
     var size: CGSize = .zero
+    private var inputGeneration: UInt = 0
 
     init(bundle: String) async throws {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
@@ -51,7 +52,10 @@ final class Window {
     }
 
     func capture() async throws {
+        var previous: Data?
+        var unchanged = 0
         while true {
+            let generation = inputGeneration
             let rect = bounds()
             let config = SCStreamConfiguration()
             let scale = min(1, 2048 / rect.width, 1440 / rect.height)
@@ -61,13 +65,30 @@ final class Window {
             config.ignoreShadowsSingleWindow = true
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             guard bounds().size == rect.size else { continue }
-            guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-            else { fail("Cannot encode frame.") }
-            size = rect.size
-            let header = "\(Int(size.width)) \(Int(size.height)) \(png.count)\n"
-            FileHandle.standardOutput.write(Data(header.utf8))
-            FileHandle.standardOutput.write(png)
-            try await Task.sleep(nanoseconds: 70_000_000)
+            let encoded = autoreleasepool {
+                NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            }
+            guard let png = encoded else { fail("Cannot encode frame.") }
+            if size == rect.size, previous == png {
+                unchanged = min(unchanged + 1, 12)
+            } else {
+                unchanged = 0
+                previous = png
+                size = rect.size
+                let header = "\(Int(size.width)) \(Int(size.height)) \(png.count)\n"
+                FileHandle.standardOutput.write(Data(header.utf8))
+                FileHandle.standardOutput.write(png)
+            }
+            // Idle windows need fewer captures. Check for input every 70 ms
+            // so typing or scrolling does not wait through the idle interval.
+            let intervals = unchanged >= 12 ? 6 : (unchanged >= 5 ? 3 : 1)
+            for _ in 0..<intervals {
+                try await Task.sleep(nanoseconds: 70_000_000)
+                if generation != inputGeneration {
+                    unchanged = 0
+                    break
+                }
+            }
         }
     }
 
@@ -76,6 +97,7 @@ final class Window {
               let type = e["type"] as? String else { return }
         let rect = bounds()
         guard size == rect.size else { return }
+        inputGeneration &+= 1
         let pid = app.processIdentifier
         var flags: CGEventFlags = []
         let mods = e["modifiers"] as? Int ?? 0

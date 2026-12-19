@@ -55,5 +55,16 @@
   mirror.apply({ rows: [body([3])], offsets: [[3, 0, 9900]] });
   await paint();
   check(scroller.scrollTop === 9900, "Remote scroll update was lost");
+  const layout = (previews) => mirror.apply({
+    width: 300, height: 150, rows: [], offsets: [], previews,
+  });
+  layout([[5, 1, 20, 10, 120, 80]]);
+  const preview = document.querySelector(".preview");
+  layout([[5, 2, 60, 20, 120, 80]]);
+  check(preview && preview === document.querySelector(".preview"), "Preview recreated during scroll");
+  check(preview.style.left === "20%", "Preview did not move with remote layout");
+  layout([]);
+  check(!preview.isConnected, "Offscreen preview retained");
+  mirror.clear();
   result.textContent = "PASS";
 </script>

@@ -341,10 +341,12 @@ export function relay(env = process.env, identify, provider) {
       if (binary || raw.length > 1024) return ws.close(1008);
       try {
         const info = JSON.parse(raw);
-        if (!Array.isArray(info) || info.length > applications.size) throw Error();
+        if (!Array.isArray(info) || info.length > applications.size)
+          throw Error();
         const apps = new Map();
         for (const { id, online } of info) {
-          if (!applications.has(id) || typeof online !== "boolean") throw Error();
+          if (!applications.has(id) || typeof online !== "boolean")
+            throw Error();
           apps.set(id, {
             id,
             label: applications.get(id).label,
@@ -362,11 +364,25 @@ export function relay(env = process.env, identify, provider) {
       for (const s of streams.values()) if (s.agent === agent) finish(s);
     });
   }
-  function view(viewer, session, agent, app, channel) {
+  function view(viewer, session, agent, app, channel, protocols = "") {
     const key = agent.id + "/" + app;
-    if (current.has(key)) finish(current.get(key), 4001);
+    const active = current.get(key);
+    // Page IDs coordinate automatic retries only. Authentication and device
+    // grants have already been checked, and manual takeover remains explicit.
+    const tag =
+      /(?:^|,\s*)kitedock\.(resume|viewer)\.([a-f0-9-]{36})(?=,|$)/.exec(
+        protocols,
+      );
+    const page = tag?.[2];
+    if (
+      active &&
+      tag?.[1] === "resume" &&
+      (active.page !== page || active.session !== session)
+    )
+      return viewer.close(4001, "Already controlled");
+    if (active) finish(active, 4001);
     const ticket = random(),
-      s = { key, ticket, session, agent, viewer };
+      s = { key, ticket, session, agent, viewer, page };
     streams.set(ticket, s);
     current.set(key, s);
     session.sockets.add(viewer);
@@ -441,7 +457,9 @@ export function relay(env = process.env, identify, provider) {
     }
     const session = login.session(req);
     const match =
-      /^\/mirror\/([a-z0-9_-]{1,40})\/([a-z0-9_-]{1,40})\/(dom|frames)$/.exec(req.url);
+      /^\/mirror\/([a-z0-9_-]{1,40})\/([a-z0-9_-]{1,40})\/(dom|frames)$/.exec(
+        req.url,
+      );
     if (!session || !match || req.headers.origin !== config.origin)
       return deny();
     if (!mayView(session, match[1])) return deny();
@@ -449,10 +467,21 @@ export function relay(env = process.env, identify, provider) {
     if (
       !agent ||
       agent.ws.readyState !== 1 ||
-      !agent.apps.some((a) => a.id === match[2] && a.channels.includes(match[3]))
+      !agent.apps.some(
+        (a) => a.id === match[2] && a.channels.includes(match[3]),
+      )
     )
       return deny();
-    accept(web, (ws) => view(ws, session, agent, match[2], match[3]));
+    accept(web, (ws) =>
+      view(
+        ws,
+        session,
+        agent,
+        match[2],
+        match[3],
+        req.headers["sec-websocket-protocol"],
+      ),
+    );
   });
   const heartbeat = setInterval(() => {
     login.sweep();

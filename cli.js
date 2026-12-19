@@ -3,11 +3,15 @@ import { parseArgs } from "node:util";
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
 import { applications, legacyApps } from "./public/apps.js";
+import { watchUpdates } from "./updates.js";
 import { start } from "./client.js";
 import { createInterface } from "node:readline/promises";
 import { devices, catalog } from "./devices.js";
 import { login, logout, credentials, origin, rename } from "./login.js";
 
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+);
 const interactive = process.stdin.isTTY && process.stdout.isTTY;
 async function ask(question) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -44,11 +48,7 @@ async function main() {
     },
   });
   if (v.version) {
-    const metadata = readFileSync(
-      new URL("./package.json", import.meta.url),
-      "utf8",
-    );
-    console.log(JSON.parse(metadata).version);
+    console.log(version);
     return;
   }
   const [command, ...args] = positionals;
@@ -75,7 +75,8 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   }
   if (v.name !== undefined) {
     if (
-      (!["login", "start", "all"].includes(command) && !applications.has(command)) ||
+      (!["login", "start", "all"].includes(command) &&
+        !applications.has(command)) ||
       v.device !== undefined ||
       v["key-file"]
     )
@@ -101,12 +102,17 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     for (const a of local.apps)
       console.log(
         a.label +
-          (a.online ? " ready" : applications.get(a.id)?.native ? " unavailable (check window and macOS permissions)" : " unavailable (check local debugging)"),
+          (a.online
+            ? " ready"
+            : applications.get(a.id)?.native
+              ? " unavailable (check window and macOS permissions)"
+              : " unavailable (check local debugging)"),
       );
     return;
   }
   if (command && command !== "start") {
-    if (v.apps || (command !== "all" && !applications.has(command))) throw Error();
+    if (v.apps || (command !== "all" && !applications.has(command)))
+      throw Error();
     v.apps = command === "all" ? legacyApps.join(",") : command;
   }
   let d;
@@ -174,16 +180,23 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     d = credentials();
   }
   if (apps.some((app) => app.native)) {
-    console.log("Open one visible window per native app. macOS 14+, Xcode Command Line Tools, Screen Recording and Accessibility for this terminal are required.");
+    console.log(
+      "Open one visible window per native app. macOS 14+, Xcode Command Line Tools, Screen Recording and Accessibility for this terminal are required.",
+    );
   }
   console.log("Sharing " + d.label + " via " + d.server);
-  const stop = start({
+  const stopUpdates = watchUpdates(version);
+  const stopSharing = start({
     url: "wss://" + new URL(d.server).host,
     id: d.id,
     key: d.key,
     apps,
     resolve: local.resolve,
   });
+  const stop = () => {
+    stopUpdates();
+    stopSharing();
+  };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 }

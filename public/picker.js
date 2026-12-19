@@ -1,3 +1,4 @@
+import { applications } from "./apps.js";
 import { setupGuide } from "./setup.js";
 
 const $ = (s) => document.querySelector(s);
@@ -62,6 +63,7 @@ export function picker({ saved, save, launch, restore, account }) {
   let devices = [],
     current,
     draft,
+    preferredMode,
     request,
     timer,
     error = "",
@@ -184,7 +186,10 @@ export function picker({ saved, save, launch, restore, account }) {
           ? "此设备离线，请在这台电脑上启动 kitedock。"
           : "正在等待客户端上报应用…",
     );
-    if (app && !app.channels.includes(draft.mode)) draft.mode = app.channels[0];
+    if (app)
+      draft.mode = app.channels.includes(preferredMode)
+        ? preferredMode
+        : app.channels[0];
     for (const b of panel.querySelectorAll("[data-mode]")) {
       b.setAttribute("aria-pressed", b.dataset.mode === draft.mode);
       b.disabled = !app?.online || !app.channels.includes(b.dataset.mode);
@@ -205,7 +210,11 @@ export function picker({ saved, save, launch, restore, account }) {
       (!app
         ? ""
         : !app.online
-          ? "请确认 " + app.label + " 已开启本地调试，客户端正在共享。"
+          ? applications.get(app.id)?.native
+            ? "请在当前 Mac 桌面保留一个可见的 " +
+              app.label +
+              " 主窗口，并检查终端的屏幕录制和辅助功能权限。"
+            : "请确认 " + app.label + " 已开启本地调试，客户端正在共享。"
           : takeover
             ? "接管后，另一页面会断开。"
             : same
@@ -237,7 +246,7 @@ export function picker({ saved, save, launch, restore, account }) {
   };
   for (const b of panel.querySelectorAll("[data-mode]"))
     b.onclick = () => {
-      draft.mode = b.dataset.mode;
+      preferredMode = b.dataset.mode;
       render();
     };
   start.onclick = () => {
@@ -322,6 +331,9 @@ export function picker({ saved, save, launch, restore, account }) {
           mode: saved("mirror.mode", "dom") === "frames" ? "frames" : "dom",
         };
 
+    preferredMode = applications.get(preferred?.app)?.native
+      ? saved("mirror.mode", "dom")
+      : draft.mode;
     $("#cancel").hidden = !current;
     notice(message);
     error = "";

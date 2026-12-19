@@ -51,6 +51,8 @@ export function domDecoder(onProgress) {
     ) {
       packet.width = width;
       packet.height = height;
+      // Keep the last preview geometry until capture returns to normal.
+      delete packet.previews;
     } else {
       width = packet.width;
       height = packet.height;
