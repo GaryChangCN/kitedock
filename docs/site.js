@@ -66,12 +66,11 @@ for (const button of targets) {
     select(targets, button);
     const id = button.dataset.app;
     const native = id === "opencode" || id === "antigravity";
-    const name = id === "dsh" ? '"DeepSeek Harness"' : button.textContent;
     $(".requirements").textContent = native
       ? "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。为终端开启屏幕录制和辅助功能权限，重启终端，每款应用只留一个可见主窗口。"
-      : "先保存工作，用 ⌘Q 完全退出 " + button.textContent + "，再按下方命令开启本地调试。";
-    $("#launch-label").textContent = native ? "打开独立桌面版" : "仅在本机开启调试";
-    $("#launch").textContent = "open -a " + name + (native ? "" : " --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0");
+      : "请先保存工作。共享命令会自动启动 " + button.textContent + "，若已运行但未开启本地调试，会自动退出并重启。";
+    $("#launch").closest(".cmd").hidden = !native;
+    $("#launch").textContent = native ? "open -a " + button.textContent : "";
     $("#share").textContent = "kitedock " + id;
   };
 }

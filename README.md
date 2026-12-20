@@ -25,7 +25,7 @@
 
 1. **搭中继**。选择 [NAS 部署](#在-nas-部署) 或 [独立服务器部署](#独立服务器部署)，配置 HTTPS、Microsoft 登录和白名单。官网是静态介绍页，登录请使用自己的中继域名。
 2. **配对 Mac**。安装 Node.js 22 或更高版本，在中继网页点击「添加电脑」，按指引安装客户端、配对并按应用提示配置权限。详见 [登录和连接电脑](#登录和连接电脑)。
-3. **开始共享**。在 Mac 的终端运行 `kitedock codex`、`kitedock dsh`、`kitedock opencode` 或 `kitedock antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
+3. **开始共享**。先保存工作，未开启本地调试的 Codex 或 DeepSeek Harness 会自动重启。在 Mac 的终端运行 `kitedock codex`、`kitedock dsh`、`kitedock opencode` 或 `kitedock antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
 4. **浏览器接手**。用同一账号登录自己的中继，选择电脑、应用和通道，点击「开始控制」。
 
 Mac 主动通过出站 WSS 连接中继，无需打洞或在 Mac 的网络上开放入站端口。中继负责账号验证、设备管理和转发连接，可以接触画面和输入内容。请在可信主机上部署。桌面客户端仅转发允许的操作，不向网页开放任意 CDP 指令。
@@ -95,7 +95,7 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.9.1 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.10.0 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
@@ -124,12 +124,9 @@ kitedock status
 
 正常打开 OpenCode 或 Antigravity，每款应用仅留一个可见主窗口，保持在当前桌面，避免最小化。无需开启调试端口。首次使用会在本机用 Swift 编译窗口助手。支持点击、滚动、文字输入和常用编辑键，使用 PNG 画面流，暂不支持 DOM、远端缩放和画质切换。当前适配独立桌面版，不含终端 TUI 和 Antigravity IDE。窗口关闭、隐藏或出现多个主窗口时，连接可能中断。
 
-**Codex 和 DeepSeek Harness** 若未开启本地调试，先保存工作并正常退出目标应用，然后按需启动。绝不要将调试端口绑定到公网。已经运行的进程可能忽略新参数。
+**Codex 和 DeepSeek Harness** 请先保存工作。从客户端 0.10.0 起，共享命令会检查所选应用的本地调试端口，已就绪时直接连接，未运行时自动启动。若应用正在运行但未开启调试，KiteDock 会请求正常退出，等应用退出后再用本机随机端口（`127.0.0.1`）重新启动。若有保存提示，请在 Mac 上处理。退出超时不会强制结束进程。
 
-```sh
-open -a "DeepSeek Harness" --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0
-open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0
-```
+`kitedock status` 可查看配对信息、调试地址和窗口状态，未配对时也能检查本机。调试端口已开启但主窗口未就绪时，请打开主窗口。只有在 Mac 上执行共享命令才会自动启动或重启应用，查看状态和刷新网页不会触发重启。按 Ctrl+C 停止共享后，正常退出并重新打开应用可关闭调试端口。
 
 直接运行 `kitedock` 可交互式配对和选择应用。已配对的电脑也可以直接用下面任一命令，按 Ctrl+C 停止共享。旧命令 `kitedock login --server https://mirror.example.org` 和 `kitedock start --apps dsh,codex` 仍可用。
 

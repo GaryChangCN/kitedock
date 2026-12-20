@@ -1,4 +1,4 @@
-import { applications, legacyApps } from "./apps.js";
+import { applications } from "./apps.js";
 
 export function loginCommand(origin) {
   if (/^https:\/\/\[[a-f0-9:]+\](:\d+)?$/i.test(origin))
@@ -8,15 +8,10 @@ export function loginCommand(origin) {
 }
 
 export function shareCommands(scope) {
-  const ids = scope === "all" ? legacyApps : [scope];
-  const commands = ids.map((id) => {
-    const app = applications.get(id);
-    if (!app) throw Error("Unknown app");
-    const name = app.label.includes(" ") ? '"' + app.label + '"' : app.label;
-    return "open -a " + name + (app.native ? "" :
-      " --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0");
-  });
-  return [...commands, "kitedock " + scope];
+  const app = applications.get(scope);
+  if (!app && scope !== "all") throw Error("Unknown app");
+  const share = "kitedock " + scope;
+  return app?.native ? ["open -a " + app.label, share] : [share];
 }
 
 function command(text) {
@@ -83,7 +78,7 @@ export function setupGuide(root, { back, finish }) {
     <div class="guide-page" hidden>
       <div><strong>在控制端打开本站</strong><br>登录同一个 Microsoft 账号，在「我的设备」里选择在线电脑，再选择应用。</div>
       <div><strong>选择控制通道</strong><br>阅读和复制文字建议用 DOM 流。图片或预览显示不完整时，切换到画面流。然后点击「开始控制」。</div>
-      <div><strong>找不到电脑或应用未就绪？</strong><br>在被控 Mac 上另开终端，运行下方命令核对站点和设备名。若应用显示 unavailable，回到上一步检查权限或本地调试。</div>
+      <div><strong>找不到电脑或应用未就绪？</strong><br>在被控 Mac 上另开终端，运行下方命令查看配对信息、本地调试端口和窗口状态。此命令不会启动或重启应用。</div>
       <div class="status"></div>
     </div>
     <div class="guide-footer"><span role="status"></span><button class="next"></button></div>`;
@@ -108,7 +103,7 @@ export function setupGuide(root, { back, finish }) {
     for (const b of choices) b.setAttribute("aria-pressed", b.value === scope);
     find(".launch-hint").textContent = applications.get(scope)?.native
       ? "打开 " + applications.get(scope).label + " 独立桌面版，仅保留一个主窗口。需要 macOS 14+、Xcode 命令行工具，并为终端授予屏幕录制和辅助功能权限。仅支持画面流。"
-      : "首次开启本地调试前请保存工作，用 ⌘Q 完全退出所选应用，再运行下方命令。";
+      : "请先保存工作。下方命令会自动启动所选应用。若应用已运行但未开启本地调试，KiteDock 会先正常退出再重启它。";
     const commands = shareCommands(scope);
     find(".share").replaceChildren(command(commands.pop()));
     find(".launch").replaceChildren(...commands.map(command));

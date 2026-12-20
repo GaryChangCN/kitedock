@@ -6,7 +6,8 @@ import { applications, legacyApps } from "./public/apps.js";
 import { watchUpdates } from "./updates.js";
 import { start } from "./client.js";
 import { createInterface } from "node:readline/promises";
-import { devices, catalog } from "./devices.js";
+import { devices } from "./devices.js";
+import { localStatus, prepareApp } from "./launch.js";
 import { login, logout, credentials, origin, rename } from "./login.js";
 
 const { version } = JSON.parse(
@@ -63,10 +64,12 @@ async function main() {
   kitedock antigravity           Share Antigravity desktop (macOS native, frames)
   kitedock all [--name "Home"]   Share DeepSeek Harness and Codex (legacy)
   kitedock start --apps opencode,antigravity   Share a custom selection
-  kitedock status                Check pairing and local app availability
+  kitedock status                Check pairing, local debugger ports and windows
   kitedock logout
   kitedock --version
 
+Save your work first. Codex and DeepSeek Harness start automatically on macOS.
+If local debugging is off, KiteDock quits and restarts the selected app.
 Run in the foreground. Ctrl+C stops sharing without removing the device.
 Only share apps you own via a trusted HTTPS relay.
 Also supported: login --server https://mirror.example.org, start --apps dsh,codex
@@ -96,18 +99,26 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
   if (args.length) throw Error();
   if (command === "logout") return logout();
   if (command === "status") {
-    const d = credentials();
-    console.log("Saved pairing: " + d.label + " · " + d.server);
-    const [local] = await catalog();
-    for (const a of local.apps)
-      console.log(
-        a.label +
-          (a.online
-            ? " ready"
-            : applications.get(a.id)?.native
-              ? " unavailable (check window and macOS permissions)"
-              : " unavailable (check local debugging)"),
-      );
+    try {
+      const d = credentials();
+      console.log("Saved pairing: " + d.label + " · " + d.server);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      console.log("Not paired. Run kitedock login <server>.");
+    }
+    const [local] = devices;
+    const lines = await Promise.all(
+      local.apps.map(async (app) => {
+        const status = app.native
+          ? await local.resolve(app).then(
+              () => "ready",
+              () => "unavailable (check window and macOS permissions)",
+            )
+          : await localStatus(app);
+        return app.label + " " + status;
+      }),
+    );
+    console.log(lines.join("\n"));
     return;
   }
   if (command && command !== "start") {
@@ -183,6 +194,23 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     console.log(
       "Open one visible window per native app. macOS 14+, Xcode Command Line Tools, Screen Recording and Accessibility for this terminal are required.",
     );
+  }
+  const prepared = await Promise.all(
+    apps.map(async (app) => {
+      if (app.native) return true;
+      try {
+        const host = await prepareApp(app);
+        console.log(app.label + " ready (debugger " + host + ")");
+        return true;
+      } catch (error) {
+        console.error(app.label + ": " + error.message);
+        return false;
+      }
+    }),
+  );
+  if (!prepared.some(Boolean)) {
+    process.exitCode = 1;
+    return;
   }
   console.log("Sharing " + d.label + " via " + d.server);
   const stopUpdates = watchUpdates(version);

@@ -4,9 +4,25 @@ import { join } from "node:path";
 
 export async function target(app) {
   return Promise.any(
-    app.profiles.map((profile) => discover(profile, app.page)),
+    app.profiles.map(async (profile) => {
+      const { url } = await discover(profile, app.page);
+      if (!url) throw Error("No matching application page");
+      return url;
+    }),
   );
 }
+
+// An active debugger can outlive the main window. Don't restart the app
+// just because the window is still loading or needs to be reopened.
+export async function debuggerStatus(app) {
+  const results = await Promise.all(
+    app.profiles.map((profile) =>
+      discover(profile, app.page).catch(() => null),
+    ),
+  );
+  return results.find((result) => result?.url) ?? results.find(Boolean);
+}
+
 async function discover(profile, pattern) {
   const file = join(
     homedir(),
@@ -17,7 +33,12 @@ async function discover(profile, pattern) {
   const [port, browserPath] = (await readFile(file, "utf8"))
     .trim()
     .split(/\r?\n/);
-  if (!/^\d{1,5}$/.test(port)) throw Error("Invalid port");
+  if (
+    !/^[1-9]\d{0,4}$/.test(port) ||
+    +port > 65535 ||
+    !browserPath?.startsWith("/devtools/browser/")
+  )
+    throw Error("Invalid port");
   const host = "127.0.0.1:" + port;
   const get = async (path) => {
     const res = await fetch("http://" + host + "/json/" + path, {
@@ -27,13 +48,20 @@ async function discover(profile, pattern) {
     if (!res.ok) throw Error("Discovery failed");
     return res.json();
   };
-  const [version, pages] = await Promise.all([get("version"), get("list")]);
+  const [version, pages] = await Promise.all([
+    get("version"),
+    get("list").catch(() => null),
+  ]);
   if (version.webSocketDebuggerUrl !== "ws://" + host + browserPath)
     throw Error("Stale port");
-  const page = pages.find((p) => p.type === "page" && pattern.test(p.url));
-  if (!page || !/^[A-F\d]+$/i.test(page.id))
-    throw Error("No matching application page");
-  return "ws://" + host + "/devtools/page/" + page.id;
+  const page =
+    Array.isArray(pages) &&
+    pages.find(
+      (p) =>
+        p?.type === "page" && pattern.test(p.url) && /^[A-F\d]+$/i.test(p.id),
+    );
+  if (!page) return { host };
+  return { host, url: "ws://" + host + "/devtools/page/" + page.id };
 }
 
 const str = (x, n = 64) => typeof x === "string" && x.length <= n;

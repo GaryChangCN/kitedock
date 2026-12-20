@@ -214,7 +214,9 @@ export function picker({ saved, save, launch, restore, account }) {
             ? "请在当前 Mac 桌面保留一个可见的 " +
               app.label +
               " 主窗口，并检查终端的屏幕录制和辅助功能权限。"
-            : "请确认 " + app.label + " 已开启本地调试，客户端正在共享。"
+            : relay
+              ? "请在被控 Mac 上运行 kitedock status 查看端口和窗口状态。需要重启应用时，先保存工作，再重新运行共享命令。"
+              : "请确认 " + app.label + " 已开启本地调试并打开主窗口。"
           : takeover
             ? "接管后，另一页面会断开。"
             : same

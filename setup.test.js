@@ -24,13 +24,16 @@ test("the guide uses the relay HTTPS origin including its port", () => {
   }
 });
 
-test("the guide only launches and shares the selected apps on loopback", () => {
-  const flags =
-    " --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0";
-  const codex = "open -a Codex" + flags;
-  const dsh = 'open -a "DeepSeek Harness"' + flags;
-  assert.deepEqual(shareCommands("codex"), [codex, "kitedock codex"]);
-  assert.deepEqual(shareCommands("dsh"), [dsh, "kitedock dsh"]);
-  assert.deepEqual(shareCommands("all"), [codex, dsh, "kitedock all"]);
+test("the guide needs only the share command for debugger apps", () => {
+  for (const scope of ["codex", "dsh", "all"])
+    assert.deepEqual(shareCommands(scope), ["kitedock " + scope]);
+  assert.deepEqual(shareCommands("opencode"), [
+    "open -a OpenCode",
+    "kitedock opencode",
+  ]);
+  assert.deepEqual(shareCommands("antigravity"), [
+    "open -a Antigravity",
+    "kitedock antigravity",
+  ]);
   assert.throws(() => shareCommands("other"), /Unknown app/);
 });

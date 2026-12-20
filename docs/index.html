@@ -110,11 +110,12 @@
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · 终端</div>
           <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
-          <p class="requirements" aria-live="polite">先保存工作，用 ⌘Q 完全退出 Codex，再按下方命令开启本地调试。</p>
+          <p class="requirements" aria-live="polite">请先保存工作。共享命令会自动启动 Codex，若已运行但未开启本地调试，会自动退出并重启。</p>
           <div class="cmd"><span>安装客户端</span><code>npm i -g kitedock</code><button class="copy" aria-label="复制安装命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>首次配对</span><code>kitedock login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd"><span id="launch-label">仅在本机开启调试</span><code id="launch">open -a Codex --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0</code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd" hidden><span>打开独立桌面版</span><code id="launch"></code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>保持前台运行，按 Ctrl+C 停止共享</span><code id="share">kitedock codex</code><button class="copy" aria-label="复制共享命令"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>可选 · 查看配对、端口和窗口状态</span><code>kitedock status</code><button class="copy" aria-label="复制状态命令"><svg><use href="#copy"/></svg></button></div>
         </div>
       </div>
     </section>
