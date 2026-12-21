@@ -1,5 +1,30 @@
 import { headerSize, imageCache, maxBytes } from "./images.js";
 
+// Test the hit element itself before walking up. isContentEditable inherits
+// through spans and paragraphs but stops at contenteditable="false" islands.
+function editorAt(el) {
+  if (
+    el?.nodeType !== 1 ||
+    el.closest('[inert], [aria-disabled="true"], [aria-readonly="true"]')
+  )
+    return null;
+  if (el.matches("input, textarea")) {
+    if (el.readOnly || el.matches(":disabled")) return null;
+    return /^(textarea|text|search|email|tel|url|number|password)$/.test(
+      el.type,
+    )
+      ? el
+      : null;
+  }
+  if (
+    !el.isContentEditable ||
+    el.closest("button, select, a[href], [role=button]")
+  )
+    return null;
+  while (el.parentElement?.isContentEditable) el = el.parentElement;
+  return el;
+}
+
 // Build inert nodes in an isolated, script-free frame. Do not parse remote markup.
 export function mirrorDOM(frame) {
   const doc = frame.contentDocument;
@@ -40,8 +65,34 @@ export function mirrorDOM(frame) {
   function removePreview(key) {
     const preview = previews.get(key);
     preview.img.remove();
+    preview.pending = null;
     if (preview.url) URL.revokeObjectURL(preview.url);
     previews.delete(key);
+  }
+  // Keep the last decoded frame visible, including while moving a preview.
+  // A late decode must not paint over a newer revision or a removed panel.
+  async function paintPreview(preview, blob) {
+    const next = new Image();
+    next.className = "preview";
+    next.alt = "";
+    const revision = preview.revision;
+    const url = URL.createObjectURL(blob);
+    preview.pending = next;
+    next.src = url;
+    try {
+      await next.decode();
+      if (preview.pending !== next || preview.revision !== revision) return;
+      next.style.cssText = preview.img.style.cssText;
+      preview.img.replaceWith(next);
+      if (preview.url) URL.revokeObjectURL(preview.url);
+      preview.img = next;
+      preview.url = url;
+    } catch {
+      // Keep the good frame on a malformed or interrupted image.
+    } finally {
+      if (preview.pending === next) preview.pending = null;
+      if (preview.url !== url) URL.revokeObjectURL(url);
+    }
   }
   function clearPreviews() {
     for (const key of previews.keys()) removePreview(key);
@@ -100,12 +151,10 @@ export function mirrorDOM(frame) {
         header.getUint32(headerSize + 8) !== 0x57454250
       )
         return;
-      if (preview.url) URL.revokeObjectURL(preview.url);
-      preview.url = URL.createObjectURL(
+      return paintPreview(
+        preview,
         new Blob([buffer.slice(headerSize)], { type: "image/webp" }),
       );
-      preview.img.src = preview.url;
-      return;
     }
     const hash = new Uint8Array(buffer, 8, 32).join(".");
     let blob = images.get(hash);
@@ -392,6 +441,22 @@ export function mirrorDOM(frame) {
   }
   return {
     apply,
+    editor(point) {
+      if (reading) return null;
+      const el = editorAt(hit(point));
+      if (!el || el.inputMode === "none") return null;
+      const mode =
+        el.type === "number"
+          ? "decimal"
+          : /^(email|tel|url|search)$/.test(el.type)
+            ? el.type
+            : "text";
+      return { id: nodeKeys.get(el), mode: el.inputMode || mode };
+    },
+    focusedEditor(id) {
+      const el = editorAt(nodes.get(id));
+      return el && nodeKeys.get(el);
+    },
     hover,
     scroll,
     resetPointer,

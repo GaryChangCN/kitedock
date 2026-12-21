@@ -265,6 +265,7 @@ test(
     const app = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await once(app, "listening");
     const methods = [];
+    const touchChecks = [];
     const picture = Buffer.from("RIFF....WEBPsample");
     const jobs = [
       { key: 2, revision: 1, url: "https://example.invalid/not-loaded" },
@@ -278,6 +279,8 @@ test(
       ws.on("message", (raw) => {
         const { id, method, params } = JSON.parse(raw);
         methods.push(method);
+        if (params.functionDeclaration?.includes("this.confirmTouch"))
+          touchChecks.push(params.arguments[0].value);
         if (params.functionDeclaration?.includes("takeImage")) {
           ws.send(
             JSON.stringify({
@@ -378,6 +381,19 @@ test(
       id: 4,
     });
     assert.deepEqual(root.images, images);
+    const tap = {
+      type: "mouseReleased",
+      x: 0.5,
+      y: 0.5,
+      button: "left",
+      buttons: 0,
+      clickCount: 1,
+      modifiers: 0,
+    };
+    for (const touchId of [undefined, -1, "bad", 7])
+      dom.send(JSON.stringify({ ...tap, touchId }));
+    for (let i = 0; i < 50 && !touchChecks.length; i++) await wait(10);
+    assert.deepEqual(touchChecks, [7]);
     const packets = [];
     dom.on("message", (data, binary) => {
       if (binary) packets.push(data);

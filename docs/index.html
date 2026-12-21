@@ -39,6 +39,8 @@
       <a href="#tour">界面实拍</a>
       <a href="#compare">有何不同</a>
       <a href="#start">快速开始</a>
+      <a href="#changelog">更新日志</a>
+      <a href="#todo">待办</a>
       <a href="#faq">常见问题</a>
     </nav>
     <a class="repo" href="https://github.com/GaryChangCN/kitedock"><svg><use href="#github"/></svg>GitHub<svg class="small"><use href="#out"/></svg></a>
@@ -119,6 +121,42 @@
         </div>
       </div>
     </section>
+    <div class="section updates">
+      <section id="changelog" aria-labelledby="changes-title">
+        <div class="eyebrow">CHANGELOG</div>
+        <h2 id="changes-title">更新日志</h2>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.11.0">v0.11.0</a><span>最新版</span><time datetime="2026-12-21">2026.12.21</time></div>
+          <h3>在手机上轻点编辑区，直接打字</h3>
+          <p>使用 DOM 流时，轻点普通文本框或富文本编辑区即可唤起键盘。支持拼音选词、退格和回车，滑动阅读时不会弹出键盘。</p>
+          <p>恢复连接时同步页面滚动位置，减少 Codex 内置浏览器侧栏的预览闪烁。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://www.npmjs.com/package/kitedock/v/0.10.1">v0.10.1</a><time datetime="2026-12-21">2026.12.21</time></div>
+          <h3>停止共享，切换服务器</h3>
+          <p>在另一个终端运行 <code>kitedock stop</code> 即可停止本机共享。支持切换服务器，旧站点离线时也能清除本机配对。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.10.0">v0.10.0</a><time datetime="2026-12-20">2026.12.20</time></div>
+          <h3>一条命令开始共享</h3>
+          <p>共享 Codex 和 DeepSeek Harness 时自动检查本地调试端口，按需启动或重启应用。用 <code>kitedock status</code> 查看状态。</p>
+        </article>
+        <div class="links"><a href="https://github.com/GaryChangCN/kitedock/releases">查看 GitHub 发布记录 <svg><use href="#out"/></svg></a></div>
+      </section>
+      <section id="todo" aria-labelledby="todo-title">
+        <div class="eyebrow">TODO</div>
+        <h2 id="todo-title">待办清单</h2>
+        <p>以下功能尚未上线，暂无发布日程。</p>
+        <article>
+          <h3>远端 Mac 系统弹窗</h3>
+          <p>直接操作共享应用弹出的原生窗口，在远端 Mac 上选择文件、打开项目目录或指定保存位置。</p>
+        </article>
+        <article>
+          <h3>跨设备剪贴板</h3>
+          <p>在控制端和远端 Mac 之间双向复制、粘贴文本，由你决定何时传输。</p>
+        </article>
+      </section>
+    </div>
     <section id="faq" class="section">
       <div><div class="eyebrow">使用之前</div><h2>常见问题</h2></div>
       <div class="questions">

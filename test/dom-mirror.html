@@ -9,6 +9,7 @@
 <output>Running…</output>
 <script type="module">
   import { mirrorDOM } from "../public/dom.js";
+  import { headerSize } from "../public/images.js";
 
   const frame = document.querySelector("iframe");
   const result = document.querySelector("output");
@@ -63,8 +64,67 @@
   layout([[5, 2, 60, 20, 120, 80]]);
   check(preview && preview === document.querySelector(".preview"), "Preview recreated during scroll");
   check(preview.style.left === "20%", "Preview did not move with remote layout");
+  const canvas = document.createElement("canvas");
+  const webp = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp"));
+  const packet = new Uint8Array(headerSize + webp.size);
+  const header = new DataView(packet.buffer);
+  header.setUint32(0, 0x80000005);
+  header.setUint32(4, 2);
+  packet.set(new Uint8Array(await webp.arrayBuffer()), headerSize);
+  await mirror.image(packet.buffer);
+  const good = document.querySelector(".preview");
+  check(good.naturalWidth && good.style.left === "20%", "Decoded preview lost its position");
+  await mirror.image(packet.buffer.slice(0, headerSize + 12));
+  check(good.isConnected && good.naturalWidth, "Decode failure cleared a visible preview");
+  const late = mirror.image(packet.buffer);
+  layout([[5, 3, 90, 20, 120, 80]]);
+  await late;
+  check(good.isConnected && good.style.left === "30%", "Stale decode replaced a newer layout");
+  header.setUint32(4, 3);
+  const removed = mirror.image(packet.buffer);
   layout([]);
-  check(!preview.isConnected, "Offscreen preview retained");
+  await removed;
+  check(!document.querySelector(".preview"), "Offscreen preview restored by late decode");
+  mirror.apply({
+    rows: [
+      [20, "span", [], [21]],
+      [21, "#", "Type here"],
+      [22, "p", [["style","margin:0"]], [20]],
+      [23, "div", [["contenteditable", "false"]], []],
+      [24, "div", [["contenteditable", "true"]], [22,23]],
+      [25, "input", [["type", "email"]], []],
+      [26, "textarea", [], []],
+      [27, "input", [["readonly", ""]], []],
+      [28, "input", [["type", "checkbox"]], []],
+      [29, "textarea", [["disabled", ""]], []],
+      body([24,25,26,27,28,29]),
+    ],
+    css: "body,p{margin:0} div,p,input,textarea,span{display:block;width:120px;height:18px;box-sizing:border-box}body>div{height:36px}",
+    offsets: [],
+  });
+  const at = (row) => mirror.editor({ x: 0.03, y: (row * 18 + 9) / 150 });
+  check(at(0)?.id === 24, "Nested paragraph didn't resolve to its editing host");
+  check(!at(1), "Read-only island opened the keyboard");
+  check(at(2)?.mode === "email" && at(3)?.id === 26, "Text controls not detected");
+  check(!at(4) && !at(5) && !at(6), "Noneditable controls opened the keyboard");
+  check(mirror.focusedEditor(20) === 24, "Remote focus lost its editing host");
+  mirror.select(true);
+  check(!at(0), "Reading mode opened the keyboard");
+  mirror.select(false);
+  mirror.apply({
+    rows: [div(30, "width:1200px;height:4000px"), body([30])],
+    offsets: [[0, 32, 900]],
+  });
+  await paint();
+  const view = frame.contentWindow;
+  check(view.scrollX === 32 && view.scrollY === 900, "Document offset lost");
+  mirror.scroll({ x: 0.5, y: 0.5 }, 0, 60, 100);
+  check(view.scrollY === 960, "Document scroll preview failed");
+  mirror.apply({ rows: [], offsets: [[0, 32, 950]] });
+  mirror.resetPointer();
+  check(view.scrollY === 950, "Document scroll correction lost");
+  mirror.apply({ rows: [], offsets: [[0, 0, 0]] });
+  check(!view.scrollX && !view.scrollY, "Document did not return to the top");
   mirror.clear();
   result.textContent = "PASS";
 </script>

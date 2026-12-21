@@ -1,13 +1,34 @@
 // Keep the controller's native IME in charge of pre-edit text and candidate keys.
 // The remote app only receives committed strings via Input.insertText.
-export function bindKeyboard(keys, send, mods) {
+const softKeys = {
+  deleteContentBackward: ["Backspace", 8],
+  deleteContentForward: ["Delete", 46],
+  insertLineBreak: ["Enter", 13],
+  insertParagraph: ["Enter", 13],
+};
+
+export function bindKeyboard(keys, dispatch, mods) {
   const held = new Set();
   let composing = false,
     finishing = false,
+    touch = null,
     timer;
+  // Some soft keyboards don't emit Backspace on an empty textarea.
+  // Give them one local character to delete, never sent to the desktop.
+  const marker = "\u200b";
+  function clear() {
+    keys.value = touch ? marker : "";
+  }
   function settle() {
     clearTimeout(timer);
     finishing = false;
+  }
+  function send(message) {
+    // Hold early keystrokes until the remote click is confirmed. A blur or
+    // another tap discards them rather than typing into the wrong editor.
+    if (!touch?.pending) return dispatch(message);
+    if (touch.pending.length >= 64) return keys.blur();
+    touch.pending.push(message);
   }
   function emit(value) {
     if (value) send({ type: "text", text: value });
@@ -15,9 +36,34 @@ export function bindKeyboard(keys, send, mods) {
   function reset() {
     settle();
     composing = false;
+    touch = null;
+    keys.removeAttribute("inputmode");
     keys.classList.remove("composing");
-    keys.value = "";
+    clear();
     held.clear();
+  }
+  function confirmTouch(tap, focused) {
+    if (!tap || touch?.tap !== tap) return;
+    if (focused !== touch.id) return keys.blur();
+    const pending = touch.pending;
+    touch.pending = null;
+    if (pending) for (const message of pending) dispatch(message);
+  }
+  function focusTouch({ mode, id }, tap) {
+    // Older clients have no focus receipts and keep ordered direct input.
+    touch = { id, tap, pending: tap ? [] : null };
+    keys.inputMode = mode;
+    clear();
+    keys.focus({ preventScroll: true });
+    keys.setSelectionRange(1, 1);
+  }
+  keys.addEventListener("blur", () => {
+    if (touch) reset();
+  });
+  function value() {
+    return touch && keys.value.startsWith(marker)
+      ? keys.value.slice(1)
+      : keys.value;
   }
   keys.addEventListener("compositionstart", () => {
     settle();
@@ -32,13 +78,20 @@ export function bindKeyboard(keys, send, mods) {
     // An empty compositionend means cancellation, even if the draft remains.
     finishing = true;
     timer = setTimeout(settle, 0);
-    emit(e.data ?? keys.value);
-    keys.value = "";
+    emit(e.data ?? value());
+    clear();
   });
   keys.oninput = (e) => {
     if (composing || e.isComposing) return;
-    if (!finishing || e.inputType === "insertFromPaste") emit(keys.value);
-    keys.value = "";
+    if (!finishing || e.inputType === "insertFromPaste") {
+      const action = touch && softKeys[e.inputType];
+      if (action) {
+        const [key, vk] = action;
+        for (const type of ["keyDown", "keyUp"])
+          send({ type, key, code: key, vk, modifiers: 0 });
+      } else emit(value());
+    }
+    clear();
     settle();
   };
   keys.onkeydown = keys.onkeyup = (e) => {
@@ -89,5 +142,11 @@ export function bindKeyboard(keys, send, mods) {
       repeat: e.repeat,
     });
   };
-  return { reset, isComposing: () => composing };
+  return {
+    reset,
+    focusTouch,
+    confirmTouch,
+    isTouch: () => !!touch,
+    isComposing: () => composing,
+  };
 }

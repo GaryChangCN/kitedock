@@ -90,6 +90,7 @@ test("preview capture only uses visible host rectangles, deduplicates and stops 
     if (method === "Runtime.evaluate")
       return reply({ result: { objectId: "capture" } });
     if (method === "Page.captureScreenshot") {
+      assert.equal(params.captureBeyondViewport, false);
       clips.push(params.clip);
       return reply({
         data: Buffer.from("RIFF....WEBPsample").toString("base64"),
@@ -166,9 +167,9 @@ test("preview capture only uses visible host rectangles, deduplicates and stops 
   assert.equal(clips.length, backedOff + 1);
 });
 
-test("an idle read wakes on changes, cancels on pause and stops cleanly", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+function observeFixture() {
   let mutate;
+  const window = Object.assign(new EventTarget(), { scrollX: 0, scrollY: 0 });
   const text = { nodeType: 3, data: "one" };
   const document = Object.assign(new EventTarget(), {
     body: {
@@ -184,10 +185,14 @@ test("an idle read wakes on changes, cancels on pause and stops cleanly", async 
     querySelectorAll: () => [],
     getSelection: () => null,
   });
-  const cap = runInNewContext("(" + observeDocument.toString() + ")(2048)", {
+  const viewport = {
     document,
-    window: new EventTarget(),
+    window,
     performance,
+    scrollX: 0,
+    scrollY: 0,
+    devicePixelRatio: 1,
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
     innerWidth: 640,
     innerHeight: 320,
     HTMLImageElement: class {},
@@ -200,8 +205,87 @@ test("an idle read wakes on changes, cancels on pause and stops cleanly", async 
     },
     setTimeout,
     clearTimeout,
+  };
+  const cap = runInNewContext(
+    "(" + observeDocument.toString() + ")(2048)",
+    viewport,
+  );
+  return { cap, document, window, text, mutate, viewport };
+}
+
+test("sidebar capture ignores temporary viewports without losing edits or real resizes", (t) => {
+  const { cap, document, text, mutate, viewport } = observeFixture();
+  t.after(() => cap.close());
+  let now = 0;
+  viewport.performance = { now: () => now };
+  document.body.childNodes.push({
+    nodeType: 1,
+    localName: "webview",
+    isConnected: true,
+    getBoundingClientRect: () => ({
+      left: 400,
+      top: 0,
+      right: 640,
+      bottom: 320,
+    }),
   });
-  assert.ok(cap.read().root);
+  assert.equal(cap.read().previews.length, 1);
+  viewport.innerWidth = viewport.innerHeight = 1;
+  text.data = "during capture";
+  mutate();
+  assert.equal(cap.read(), null);
+  viewport.innerWidth = 240;
+  viewport.innerHeight = 320;
+  now += 40;
+  assert.equal(cap.read(), null);
+  viewport.innerWidth = 640;
+  const restored = cap.read();
+  assert.equal(restored.rows[0][2], "during capture");
+  assert.equal(restored.previews, undefined);
+  viewport.innerWidth = 500;
+  assert.equal(cap.read(), null);
+  now += 200;
+  const resized = cap.read();
+  assert.equal(resized.width, 500);
+  assert.equal(resized.previews[0][4], 100);
+});
+
+test("document scrolling uses the mirror root on snapshot, scroll and resume", async (t) => {
+  const { cap, document, window } = observeFixture();
+  t.after(() => cap.close());
+  const offsets = (packet) => Array.from(packet.offsets, (row) => [...row]);
+  window.scrollX = 32;
+  window.scrollY = 900;
+  assert.deepEqual(offsets(cap.read()), [[0, 32, 900]]);
+  const pending = cap.read(false, 650);
+  window.scrollX = window.scrollY = 0;
+  document.dispatchEvent(new Event("scroll"));
+  const top = await pending;
+  assert.deepEqual(offsets(top), [[0, 0, 0]]);
+  assert.equal(top.rows.length, 0);
+  document.dispatchEvent(new Event("selectionchange"));
+  assert.deepEqual(offsets(cap.read()), []);
+  cap.pause();
+  window.scrollY = 450;
+  assert.deepEqual(offsets(cap.read(true)), [[0, 0, 450]]);
+});
+
+test("an idle read wakes on changes, cancels on pause and stops cleanly", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { cap, document, text, mutate } = observeFixture();
+  const first = cap.read();
+  assert.ok(first.root);
+  assert.equal(first.canConfirmTouch, true);
+  assert.equal(first.touchId, undefined);
+  const confirm = cap.read(false, 650);
+  document.activeElement = document.body;
+  cap.confirmTouch(42);
+  const focus = await confirm;
+  assert.equal(focus.touchId, 42);
+  assert.equal(focus.focused, first.root);
+  document.activeElement = null;
+  document.dispatchEvent(new Event("focusout"));
+  assert.equal(cap.read().focused, 0);
   const pending = cap.read(false, 650);
   assert.equal(typeof pending.then, "function");
   text.data = "two";

@@ -105,14 +105,15 @@ export function observeDocument(limit) {
     }
   }
   const scroll = (e) => {
-    scrolled.add(e.target === document ? document.documentElement : e.target);
+    scrolled.add(e.target);
     notify();
   };
   document.addEventListener("scroll", scroll, true);
   document.addEventListener("input", mark, true);
   document.addEventListener("change", mark, true);
   // Moving the insertion point does not normally mutate the DOM.
-  let selectionDirty = true;
+  let selectionDirty = true,
+    touchId = 0;
   const selectionChanged = () => {
     selectionDirty = true;
     notify();
@@ -361,6 +362,7 @@ export function observeDocument(limit) {
   let first = true,
     w,
     h,
+    resizeSince,
     expiry,
     closed = false;
   function close() {
@@ -385,6 +387,10 @@ export function observeDocument(limit) {
     close,
     takeImage,
     rasterize,
+    confirmTouch(id) {
+      touchId = id;
+      selectionChanged();
+    },
     pause() {
       pendingRead?.(false);
       clearTimeout(expiry);
@@ -396,6 +402,23 @@ export function observeDocument(limit) {
         throw Error("Refresh document");
       clearTimeout(expiry);
       expiry = setTimeout(close, 30000);
+      // A clipped screenshot can briefly resize the renderer to the clip.
+      // Leave mutations queued until the viewport recovers or a real resize
+      // persists. In particular, don't retire previews based on a 1x1 layout.
+      if (
+        !first &&
+        !resuming &&
+        lastRegions !== "[]" &&
+        (innerWidth !== w || innerHeight !== h)
+      ) {
+        resizeSince ??= performance.now();
+        if (
+          (innerWidth === 1 && innerHeight === 1) ||
+          performance.now() - resizeSince < 120
+        )
+          return null;
+      }
+      resizeSince = undefined;
       const geometryChanged =
         first ||
         dirty.size ||
@@ -430,7 +453,6 @@ export function observeDocument(limit) {
         offsets = [];
       const packet = { type: "dom", width: w, height: h, rows, offsets };
       packet.caret = insertionPoint();
-      selectionDirty = false;
       const visit = (n) => {
         const key = id(n);
         if (sent.has(key)) return key;
@@ -485,12 +507,22 @@ export function observeDocument(limit) {
       else
         for (const n of dirty)
           if (ids.has(n) && document.body.contains(n)) visit(n);
+      // The mirror reserves key 0 for <html>. The body traversal only
+      // assigns IDs to descendants, while viewport scrolls target Document.
+      if (first || resuming || scrolled.has(document))
+        offsets.push([0, window.scrollX, window.scrollY]);
       for (const n of scrolled)
         if (ids.has(n) && n.isConnected)
           offsets.push([id(n), n.scrollLeft, n.scrollTop]);
       const previews = geometryChanged ? previewRegions(true) : regions;
       if (previews) packet.previews = previews;
       // Resolve references only after new nodes have received IDs.
+      if (first) packet.canConfirmTouch = true;
+      if (touchId && selectionDirty) {
+        packet.touchId = touchId;
+        packet.focused = ids.get(document.activeElement) ?? 0;
+      }
+      selectionDirty = false;
       packet.selection = selectedRange();
       if (hoverDirty || first || dirty.size || scrolled.size)
         packet.hover = hovered();
@@ -712,7 +744,9 @@ export function domStream(cdp, client, onSize, modern = false) {
         quality: 87,
         clip,
         fromSurface: true,
-        captureBeyondViewport: true,
+        // Regions are already clipped to the viewport. Full-document
+        // capture temporarily emulates a 1x1 viewport in Chromium.
+        captureBeyondViewport: false,
       });
       if (
         !active() ||
@@ -946,5 +980,11 @@ export function domStream(cdp, client, onSize, modern = false) {
     }
     pending.clear();
   }
-  return { pause, wake, stop, interact };
+  function confirmTouch(id) {
+    if (!active() || !objectId) return;
+    invoke("function(id){this.confirmTouch(id)}", id).catch(() => {
+      if (active()) client.close(4012, "DOM interrupted");
+    });
+  }
+  return { pause, wake, stop, interact, confirmTouch };
 }

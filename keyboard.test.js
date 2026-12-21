@@ -6,6 +6,14 @@ function controller() {
   const keys = Object.assign(new EventTarget(), {
     classList: { add() {}, remove() {} },
     value: "",
+    focus() {},
+    blur() {
+      this.dispatchEvent(new Event("blur"));
+    },
+    setSelectionRange() {},
+    removeAttribute(name) {
+      if (name === "inputmode") delete this.inputMode;
+    },
   });
   const sent = [];
   const binding = bindKeyboard(
@@ -63,6 +71,45 @@ test("Pinyin pre-edit and candidate keys stay local; commit once in either event
   }
 });
 
+test("touch keyboards insert committed text and forward input-only delete and enter", () => {
+  const { keys, sent, binding, composition, key } = controller();
+  binding.focusTouch({ mode: "email", id: 6 });
+  assert.equal(keys.inputMode, "email");
+  const placeholder = keys.value;
+  assert.equal(placeholder.length, 1);
+  keys.value += "a";
+  keys.oninput({ inputType: "insertText" });
+  composition("start");
+  keys.value += "ni";
+  keys.oninput({ isComposing: true });
+  composition("end", "你");
+  keys.oninput({ inputType: "insertFromComposition" });
+  assert.deepEqual(sent.splice(0), [
+    { type: "text", text: "a" },
+    { type: "text", text: "你" },
+  ]);
+  for (const [inputType, name] of [
+    ["deleteContentBackward", "Backspace"],
+    ["insertLineBreak", "Enter"],
+  ]) {
+    key("keydown", "Unidentified", { keyCode: 229 });
+    keys.value = name === "Enter" ? placeholder + "\n" : "";
+    keys.oninput({ inputType });
+    key("keyup", "Unidentified");
+    assert.deepEqual(
+      sent.splice(0).map((m) => [m.type, m.key]),
+      [
+        ["keyDown", name],
+        ["keyUp", name],
+      ],
+    );
+    assert.equal(keys.value, placeholder);
+  }
+  keys.dispatchEvent(new Event("blur"));
+  assert.equal(keys.value, "");
+  assert.equal(keys.inputMode, undefined);
+});
+
 test("IME cancellation, switching input method and session reset do not type into another app", () => {
   const { keys, composition, sent, binding, key } = controller();
   assert.equal(key("keydown", " ", { code: "Space", ctrlKey: true }), false);
@@ -78,4 +125,29 @@ test("IME cancellation, switching input method and session reset do not type int
     sent.map((m) => m.type),
     ["keyDown", "keyUp"],
   );
+});
+
+test("early input is only released for the latest confirmed touch editor", () => {
+  const { keys, sent, binding } = controller();
+  function type(tap, id, value) {
+    binding.focusTouch({ mode: "text", id }, tap);
+    keys.value += value;
+    keys.oninput({ inputType: "insertText" });
+  }
+  type(1, 21, "discard");
+  type(2, 22, "你好");
+  binding.confirmTouch(1, 21);
+  assert.deepEqual(sent, []);
+  binding.confirmTouch(2, 22);
+  binding.confirmTouch(2, 22);
+  assert.deepEqual(sent.splice(0), [{ type: "text", text: "你好" }]);
+  binding.confirmTouch(2, null);
+  assert.ok(!binding.isTouch());
+  type(3, 23, "wrong field");
+  binding.confirmTouch(3, 22);
+  assert.ok(!binding.isTouch());
+  type(4, 23, "cancel");
+  binding.reset();
+  binding.confirmTouch(4, 23);
+  assert.deepEqual(sent, []);
 });

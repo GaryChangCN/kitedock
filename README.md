@@ -2,7 +2,7 @@
 
 **你的 AI 编程遥控器**。从浏览器接着操作 Mac 上正在运行的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。
 
-[官网](https://kitedock.garychang.cn/) · [界面实拍](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
+[官网](https://kitedock.garychang.cn/) · [界面实拍](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [更新日志](https://kitedock.garychang.cn/#changelog) · [待办清单](TODO.md) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
 
 [![KiteDock 远程会话实拍，浏览器中显示 Codex 的对话和文件变更](docs/assets/readme.png)](https://kitedock.garychang.cn/#tour)
 
@@ -95,7 +95,7 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.10.1 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.11.0 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
@@ -161,7 +161,7 @@ kitedock start --apps dsh,codex,opencode,antigravity
 
 DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。较大的压缩首帧分块下发，每收到一块会延长等待时间，最多等待 90 秒。新版网页在接收大首帧时会定期回执，避免慢速连接上的心跳被数据阻塞而误断开。中继在内存中对大的 DOM 首帧重新压缩，不保存页面内容。控制页只在内存中保留当前桌面的一份样式表，重连时内容摘要一致即可复用，退出登录、离开网页或主动断开时清空。登录失败时请提供页面上的排查代码，避免转发回调网址。
 
-两个通道都支持中文输入。在桌面浏览器点击远端输入框后可用本地拼音输入法选词，确认后才传输文字。也可以点工具栏的键盘图标，在独立输入框中编辑后点「插入文本」。回车单独发送。
+两个通道都支持中文输入。在桌面浏览器点击远端输入框后可用本地拼音输入法选词，确认后才传输文字。将客户端和中继升级到 0.11.0 后，手机使用 DOM 流时，轻点文本框或富文本编辑区即可唤起本机键盘，轻点编辑区外收起。滑动和「仅选文字」模式不会唤起键盘。画面流或未识别的编辑器可先轻点远端输入框，再点工具栏的键盘图标，在独立输入框中编辑后点「插入文本」。独立输入框的回车需要单独发送。
 
 点击放大镜打开「缩放与刷新」。远端应用缩放调节当前连接的窗口布局（67% 至 200%），点中间的百分比还原。断开后恢复原始布局。本地显示可选适配窗口或原始大小。遇到画面卡住，点「刷新画面」重新连接当前应用。其他桌面标签、登录和未插入的草稿保留，已发出的输入不会重放。
 
@@ -187,4 +187,4 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.9.1`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.11.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

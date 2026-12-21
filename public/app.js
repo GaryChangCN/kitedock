@@ -711,9 +711,15 @@ function connect(attempt = 0, recovering = false) {
             canPause = packet.canPause === true;
             canZoom = packet.canZoom === true;
             mirror = mirrorDOM(frame);
+            canConfirmTouch = packet.canConfirmTouch === true;
             ws.send('{"type":"images","version":1,"previews":1}');
           }
           mirror.apply(packet);
+          if (packet.touchId && keyboard.isTouch())
+            keyboard.confirmTouch(
+              packet.touchId,
+              mirror.focusedEditor(packet.focused),
+            );
           if (!live) status("实时");
           if (awaiting && packet.resumed === awaiting) {
             clearTimeout(deadline);
@@ -850,6 +856,8 @@ const mods = (e) =>
   2 * Number(e.ctrlKey) +
   4 * Number(e.metaKey) +
   8 * Number(e.shiftKey);
+let canConfirmTouch = false,
+  nextTap = 0;
 const keyboard = bindKeyboard(keys, send, mods);
 function positionKeys(x, y) {
   if (keyboard.isComposing()) return;
@@ -874,11 +882,11 @@ function point(e) {
     modifiers: mods(e),
   };
 }
-function mouse(type, e, button = "none", buttons = 0, clickCount = 0) {
+function mouse(type, e, button = "none", buttons = 0, clickCount = 0, touchId) {
   const location = point(e);
   if (type === "mouseMoved" && !reading && !pausedAt && !awaiting)
     mirror?.hover(location);
-  send({ type, ...location, button, buttons, clickCount });
+  send({ type, ...location, button, buttons, clickCount, touchId });
 }
 surface.oncontextmenu = (e) => e.preventDefault();
 surface.onpointerdown = (e) => {
@@ -896,7 +904,7 @@ surface.onpointerdown = (e) => {
       : 1;
   gesture = { touch, button, count, x: e.clientX, y: e.clientY };
   if (!touch) {
-    if (keyboard.isComposing()) keys.blur();
+    if (keyboard.isTouch() || keyboard.isComposing()) keys.blur();
     positionKeys(e.clientX, e.clientY);
     keys.focus({ preventScroll: true });
     mouse("mousePressed", e, button, e.buttons, count);
@@ -932,11 +940,23 @@ surface.onpointerup = surface.onpointercancel = (e) => {
   const { touch, button, count, drag } = gesture;
   gesture = null;
   if (touch && (drag || e.type === "pointercancel")) return;
+  let editor, tap;
   if (touch) {
     if (mode === "frames") positionKeys(e.clientX, e.clientY);
+    else if (form.hidden && live && !reading && !pausedAt && !awaiting) {
+      editor = mirror?.editor(point(e));
+      if (!editor || keyboard.isComposing()) keys.blur();
+      if (editor && canConfirmTouch) tap = ++nextTap;
+    }
     mouse("mousePressed", e, button, 1, count);
   }
-  mouse("mouseReleased", e, button, 0, count);
+  mouse("mouseReleased", e, button, 0, count, tap);
+  // Keep focus in the trusted tap, after computing both remote coordinates.
+  // Waiting for a network round trip can lose mobile keyboard activation.
+  if (editor) {
+    positionKeys(e.clientX, e.clientY);
+    keyboard.focusTouch(editor, tap);
+  }
   click = { button, count, t: e.timeStamp, x: e.clientX, y: e.clientY };
 };
 function wheel(e, deltaX, deltaY) {

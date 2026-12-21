@@ -30,7 +30,7 @@ header { position: relative; justify-content: space-between; height: 88px; z-ind
 .brand { font-size: 25px; letter-spacing: -1.25px; font-weight: 740; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
 .brand span { color: #2458e9 }
 .brand img { margin-right: 7px }
-nav { gap: clamp(22px,3vw,48px); font-size: 15px; font-weight: 500; position: absolute; left: 50%; transform: translateX(-50%); color: #324466; white-space: nowrap }
+nav { gap: clamp(16px,2.3vw,36px); font-size: 15px; font-weight: 500; position: absolute; left: 50%; transform: translateX(-50%); color: #324466; white-space: nowrap }
 nav a:hover,footer a:hover,summary:hover,.links a:hover { color: var(--blue) }
 .repo { font-size: 15px; font-weight: 620; padding: 10px 16px; border-radius: 100px; border: 1px solid #9bb1cf85; background: #ffffff68; gap: 9px; box-shadow: 0 2px 3px #426db207 }
 .repo:hover,.install:hover { background: white; transform: translateY(-2px) }
@@ -111,6 +111,27 @@ li p { margin-top: 8px }
 .cmd code { display: block; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all }
 .cmd .copy { position: absolute; right: 0; top: 13px; padding: 7px; border-radius: 7px; color: #afc6ef; font-size: 14px }
 .cmd .copy:hover { color: white; background: #ffffff19 }
+.updates { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 7%; align-items: start }
+.updates article { position: relative; padding-left: 28px }
+.updates article::before { content: ""; position: absolute; left: 0; top: 6px; width: 10px; height: 10px; border: 2px solid #9bb5de; border-radius: 50%; background: white }
+.updates h3 { line-height: 1.45 }
+.updates p { margin-top: 8px }
+.updates code { font-size: .91em; color: var(--ink); white-space: nowrap }
+#changelog article { padding-bottom: 32px }
+#changelog article:first-of-type { margin-top: 36px }
+#changelog article:first-of-type::before { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 0 5px #e9f1ff }
+#changelog article:not(:last-of-type)::after { content: ""; position: absolute; left: 6px; top: 25px; bottom: 0; width: 2px; background: var(--border) }
+.version { display: flex; align-items: center; gap: 12px; min-height: 26px; margin-bottom: 9px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums }
+.version a { color: var(--blue); font-size: 17px; font-weight: 650 }
+.version a:hover { text-decoration: underline }
+.version span { padding: 3px 8px; border-radius: 6px; background: #eaf2ff; color: #214fbd; font-size: 12px }
+#changelog .links { margin: 0 0 0 28px }
+#todo { padding: clamp(22px,2.6vw,36px); border: 1px solid #d7e5fa; border-radius: 24px; background: linear-gradient(150deg,#edf6ff,#f8faff) }
+#todo h2 { font-size: 30px }
+#todo p { font-size: 15px }
+#todo article { border-top: 1px solid #d5e2f6; margin-top: 22px; padding-top: 22px }
+#todo article::before { width: 12px; height: 12px; top: 28px; border-radius: 4px; border-color: #749add }
+#todo h3 { font-size: 19px }
 #faq { grid-template-columns: 30% 62% }
 details { border-bottom: 1px solid var(--border) }
 summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 580; font-size: 18px; padding: 23px 0 }
@@ -154,21 +175,27 @@ body:has(dialog[open]) { overflow: hidden }
   .column { padding: 22px 16px }
   .column h3 { font-size: 21px }
   .section p { font-size: 15px }
-  .setup,#faq { grid-template-columns: 1fr; gap: 38px }
+  .setup,#faq,.updates { grid-template-columns: 1fr; gap: 38px }
   .terminal { padding: 0 25px 28px }
   .switcher button { font-size: 14px; padding: 10px 13px }
   .switcher { gap: 4px }
+}
+@media (max-width:790px) {
+  .repo { margin-left: auto }
+  .menu { display: grid; place-items: center; margin-left: 9px; width: 34px; height: 40px; font-size: 18px }
+  nav { display: none; width: 100%; top: 100%; padding: 9px; background: white; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 32px #2e53842b }
+  nav.open { display: grid; gap: 0 }
+  nav a { padding: 13px 16px; border-radius: 9px }
+  nav a:hover { background: #edf5ff }
 }
 @media (max-width:700px) {
   :root { --main: 89%; --wide: 91% }
   header { height: 66px }
   .repo { margin-left: auto; padding: 7px 12px; font-size: 13px }
   .repo svg.small { display: none }
-  .menu { display: grid; place-items: center; margin-left: 9px; width: 34px; height: 40px; font-size: 18px }
-  nav { display: none; width: 100%; top: 100%; padding: 9px; background: white; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 32px #2e53842b }
-  nav.open { display: grid; gap: 0 }
-  nav a { padding: 13px 16px; border-radius: 9px }
-  nav a:hover { background: #edf5ff }
+  .updates h3 { font-size: 18px }
+  #todo h2 { font-size: 25px }
+  .version { gap: 8px; font-size: 13px }
   .sky { height: 650px }
   .sky img { top: 59px; width: 168px; right: 0 }
   .hero { padding: 102px 0 58px }

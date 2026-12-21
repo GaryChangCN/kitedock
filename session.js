@@ -65,7 +65,8 @@ export async function connect(
   // must still be expressed in the original window's coordinate space.
   let zoom = 100,
     original,
-    changing;
+    changing,
+    touch;
   function setZoom(percent) {
     if (
       !modern ||
@@ -90,9 +91,16 @@ export async function connect(
     if (id) changing = { id, percent, base };
   }
   cdp.on("message", (raw) => {
-    if (!changing) return;
+    if (!changing && !touch) return;
     const { id, error } = JSON.parse(raw);
-    if (id !== changing.id) return;
+    // Query focus only after Chromium has dispatched the tap. A patch
+    // queued before the click may still describe the previous editor.
+    if (touch && id === touch.command) {
+      capture.confirmTouch(touch.id);
+      touch = null;
+      return;
+    }
+    if (!changing || id !== changing.id) return;
     if (!error) {
       zoom = changing.percent;
       original = zoom === 100 ? null : changing.base;
@@ -257,7 +265,13 @@ export async function connect(
         command[1].deltaX *= zoom / 100;
         command[1].deltaY *= zoom / 100;
       }
-      call(...command);
+      const commandId = call(...command);
+      if (capture && m.type === "mouseReleased" && commandId) {
+        touch =
+          Number.isSafeInteger(m.touchId) && m.touchId > 0
+            ? { command: commandId, id: m.touchId }
+            : null;
+      }
       if (m.type !== "mouseMoved" || m.buttons) {
         lastInput = Date.now();
         capture?.interact();
