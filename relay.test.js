@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import http from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { WebSocket, WebSocketServer } from "ws";
 import { relay } from "./relay.js";
 import { start } from "./client.js";
@@ -74,10 +75,18 @@ async function fixture(t, overrides = {}, provider) {
   await once(server, "listening");
   const host = "127.0.0.1:" + server.address().port;
   const pool = [];
-  t.after(() => {
+  function close() {
+    if (!server.listening) return;
     for (const ws of pool) ws.terminate();
     server.closeAllConnections();
+    const closed = once(server, "close");
     server.close();
+    return closed;
+  }
+  // Some tests register an agent's cleanup after this hook. Do not wait for
+  // upgraded sockets here, only when explicitly restarting the relay.
+  t.after(() => {
+    close();
   });
   function request(path, cookie = "", method = "GET", source = origin, body) {
     return new Promise((resolve, reject) => {
@@ -135,6 +144,7 @@ async function fixture(t, overrides = {}, provider) {
     assert.equal(answer.status, 303);
     const set = answer.headers["set-cookie"][1];
     assert.match(set, /Secure; HttpOnly; SameSite=Lax/);
+    assert.match(set, /Max-Age=2592000$/);
     return set.split(";")[0];
   }
   const dial = (path, headers = {}, protocols = []) => {
@@ -144,8 +154,123 @@ async function fixture(t, overrides = {}, provider) {
     pool.push(ws);
     return ws;
   };
-  return { request, begin, login, dial, host };
+  return { request, begin, login, dial, host, close };
 }
+test("browser sessions survive restarts, renew on activity and expire after 30 idle days", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "kite-session-"));
+  const opts = { KITEDOCK_DB: join(dir, "sessions.sqlite") };
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const day = 86400000;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const first = await fixture(t, opts);
+  const idle = await first.login();
+  const active = await first.login();
+  const entering = await first.login();
+  await first.close();
+  const db = new DatabaseSync(opts.KITEDOCK_DB);
+  const rows = db.prepare("SELECT * FROM web_sessions").all();
+  db.close();
+  const secret = active.split("=")[1];
+  assert.ok(rows.some((row) => row.key === digest(secret)));
+  assert.ok(!JSON.stringify(rows).includes(secret));
+  const changed = await fixture(t, { ...opts, MICROSOFT_CLIENT_ID: otherId });
+  assert.equal((await changed.request("/api/me", active)).status, 401);
+  await changed.close();
+  now += 29 * day;
+  const second = await fixture(t, opts);
+  const { request } = second;
+  assert.deepEqual(JSON.parse((await request("/api/me", active)).text), {
+    name: "林青",
+    username: "alice@example.org",
+  });
+  const poll = await request("/api/devices?offline=1", idle);
+  assert.equal(poll.status, 200);
+  assert.equal(poll.headers["set-cookie"], undefined);
+  const foreign = await request(
+    "/auth/renew",
+    idle,
+    "POST",
+    "https://other.example",
+  );
+  assert.equal(foreign.status, 403);
+  const renewed = await request("/auth/renew", active, "POST");
+  assert.equal(renewed.status, 204);
+  assert.ok(renewed.headers["set-cookie"][0].startsWith(active + ";"));
+  assert.match(
+    renewed.headers["set-cookie"][0],
+    /Secure; HttpOnly; SameSite=Lax; Path=\/; Max-Age=2592000$/,
+  );
+  const repeat = await request("/auth/renew", active, "POST");
+  assert.equal(repeat.headers["set-cookie"], undefined);
+  assert.match(
+    (await request("/", entering)).headers["set-cookie"][0],
+    /Max-Age=2592000$/,
+  );
+  await second.close();
+  now += day;
+  const third = await fixture(t, opts);
+  assert.equal((await third.request("/auth/renew", idle, "POST")).status, 401);
+  assert.equal((await third.request("/api/me", active)).status, 200);
+  assert.equal((await third.request("/api/me", entering)).status, 200);
+  assert.equal(
+    (await third.request("/auth/logout", entering, "POST")).status,
+    204,
+  );
+  await third.close();
+  const last = await fixture(t, opts);
+  assert.equal((await last.request("/api/me", entering)).status, 401);
+  now += 29 * day;
+  assert.equal((await last.request("/auth/renew", active, "POST")).status, 401);
+  assert.equal((await last.request("/api/me", active)).status, 401);
+  await last.close();
+});
+test(
+  "an open mirror follows the renewed deadline and closes on idle expiry",
+  { timeout: 5000 },
+  async (t) => {
+    const day = 86400000;
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const { dial, login, request } = await fixture(t);
+    const cookie = await login();
+    const agent = dial("/agent", {
+      Authorization: "Bearer " + key,
+      "X-Mirror-Device": "pc",
+    });
+    await once(agent, "open");
+    agent.send('[{"id":"codex","online":true}]');
+    for (
+      let i = 0;
+      i < 30 && (await request("/api/devices", cookie)).text === "[]";
+      i++
+    )
+      await wait(10);
+    const viewer = dial("/mirror/pc/codex/dom", {
+      Cookie: cookie,
+      Origin: origin,
+    });
+    await once(viewer, "open");
+    now += 29 * day;
+    assert.equal((await request("/auth/renew", cookie, "POST")).status, 204);
+    now += day;
+    const ping = Promise.all([once(viewer, "ping"), once(agent, "ping")]);
+    t.mock.timers.tick(20000);
+    await ping;
+    await Promise.all(
+      [viewer, agent].map(async (ws) => {
+        ws.ping();
+        await once(ws, "pong");
+      }),
+    );
+    assert.equal(viewer.readyState, WebSocket.OPEN);
+    now += 29 * day;
+    const ended = once(viewer, "close");
+    t.mock.timers.tick(20000);
+    assert.equal((await ended)[0], 4003);
+  },
+);
 test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => {
   const { request, begin, login } = await fixture(t);
   assert.equal((await request("/api/devices")).status, 401);

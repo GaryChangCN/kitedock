@@ -250,6 +250,48 @@ test("sidebar capture ignores temporary viewports without losing edits or real r
   assert.equal(resized.previews[0][4], 100);
 });
 
+test("an unchanged webview tracks sidebar layout changes, including collapse and reopen", (t) => {
+  const { cap, document, mutate, viewport } = observeFixture();
+  t.after(() => cap.close());
+  let width = 0,
+    now = 0;
+  viewport.performance = { now: () => now };
+  const panel = {
+    nodeType: 1,
+    localName: "webview",
+    isConnected: true,
+    checkVisibility: () => width > 0,
+    getBoundingClientRect: () => ({
+      left: 640 - width,
+      right: 640,
+      top: 0,
+      bottom: 300,
+    }),
+  };
+  document.body.childNodes.push(panel);
+  viewport.getComputedStyle = () => ({
+    getPropertyValue: (name) => (name === "width" ? width + "px" : ""),
+  });
+  const snapshot = cap.read();
+  const slot = snapshot.rows.find((row) => row[1] === "div")[0];
+  for (width of [240, 340, 0, 270]) {
+    mutate(document.documentElement);
+    const patch = cap.read();
+    const changed = patch.rows.find((row) => row[0] === slot);
+    assert.equal(changed[1], "div");
+    assert.ok(changed[2][0][1].startsWith("width:" + width + "px;"));
+    assert.equal(patch.previews.length, width ? 1 : 0);
+    mutate();
+    assert.ok(!cap.read().rows.some((row) => row[0] === slot));
+  }
+  // CSS transitions can also finish with no DOM mutations.
+  width = 300;
+  now += 600;
+  assert.equal(cap.read().previews[0][4], 300);
+  now += 600;
+  assert.equal(cap.read(), null);
+});
+
 test("document scrolling uses the mirror root on snapshot, scroll and resume", async (t) => {
   const { cap, document, window } = observeFixture();
   t.after(() => cap.close());

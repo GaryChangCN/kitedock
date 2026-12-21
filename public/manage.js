@@ -1,3 +1,4 @@
+import "./activity.js";
 import { setupGuide } from "./setup.js";
 
 const account = document.getElementById("account");

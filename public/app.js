@@ -1,3 +1,4 @@
+import "./activity.js";
 import { applications } from "./apps.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";

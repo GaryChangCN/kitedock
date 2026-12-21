@@ -1,10 +1,14 @@
 import { microsoft, identifyMicrosoft, uuid, scope } from "./microsoft.js";
 import { createHash, randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 export const random = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
   createHash("sha256").update(value).digest("base64url");
 const sessionName = "__Host-kd_session";
+const sessionSeconds = 30 * 24 * 60 * 60;
+const sessionLifetime = sessionSeconds * 1000;
+const renewalInterval = 5 * 60 * 1000;
 const stateName = (state) => "__Host-kd_state_" + state;
 export function granted(config, owner) {
   return config.owners.has(owner) || !!config.invites?.allows(owner);
@@ -106,26 +110,95 @@ export function settings(env) {
 
 export function auth(config, identify = identifyMicrosoft) {
   const states = new Map(),
-    sessions = new Map();
-  const find = (req) => sessions.get(read(req, sessionName));
+    sockets = new Map();
+  // Only completed logins survive a restart. Neither the bearer cookie nor
+  // Microsoft's tokens, state, nonce or PKCE verifier belong on disk.
+  const db = new DatabaseSync(config.database);
+  db.exec(`PRAGMA busy_timeout=3000;
+    CREATE TABLE IF NOT EXISTS web_sessions(
+      key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL,
+      name TEXT NOT NULL, username TEXT NOT NULL, expires INTEGER NOT NULL
+    ) STRICT`);
+  const scopeId = JSON.stringify([config.origin, config.tenant, config.client]);
+  const lookup = db.prepare(
+    "SELECT owner,name,username,expires FROM web_sessions WHERE scope=? AND key=?",
+  );
+  const insert = db.prepare(
+    "INSERT INTO web_sessions(key,scope,owner,name,username,expires) VALUES(?,?,?,?,?,?)",
+  );
+  const extend = db.prepare(
+    "UPDATE web_sessions SET expires=? WHERE scope=? AND key=? AND expires>?",
+  );
+  const remove = db.prepare("DELETE FROM web_sessions WHERE scope=? AND key=?");
+  const list = db.prepare(
+    "SELECT key,owner,expires FROM web_sessions WHERE scope=? ORDER BY expires,rowid",
+  );
+  function sessionKey(req) {
+    const value = read(req, sessionName);
+    if (value && /^[\w-]{43}$/.test(value)) return digest(value);
+  }
+  function disconnect(key) {
+    const group = sockets.get(key);
+    sockets.delete(key);
+    if (group) for (const ws of group) ws.close(4003, "Session ended");
+  }
   function revoke(key) {
-    const s = sessions.get(key);
-    sessions.delete(key);
-    if (s) for (const ws of s.sockets) ws.close(4003, "Session ended");
+    if (!key) return;
+    remove.run(scopeId, key);
+    disconnect(key);
   }
   function sweep() {
     const now = Date.now();
     for (const [k, s] of states) if (now >= s.expires) states.delete(k);
-    for (const [k, s] of sessions)
-      if (now >= s.expires || !granted(config, s.owner)) revoke(k);
+    const valid = new Set();
+    for (const { key, owner, expires } of list.all(scopeId)) {
+      if (expires <= now || !granted(config, owner)) revoke(key);
+      else valid.add(key);
+    }
+    for (const key of sockets.keys()) if (!valid.has(key)) disconnect(key);
+    return valid;
+  }
+  sweep();
+  function session(req, renewResponse) {
+    const key = sessionKey(req);
+    if (!key) return;
+    const row = lookup.get(scopeId, key);
+    const now = Date.now();
+    if (!row || row.expires <= now || !granted(config, row.owner)) {
+      if (row) revoke(key);
+      else disconnect(key);
+      return;
+    }
+    if (
+      renewResponse &&
+      now + sessionLifetime - row.expires >= renewalInterval
+    ) {
+      if (!extend.run(now + sessionLifetime, scopeId, key, now).changes) return;
+      renewResponse.setHeader(
+        "Set-Cookie",
+        cookie(sessionName, read(req, sessionName), sessionSeconds),
+      );
+    }
+    const { owner, name, username } = row;
+    return {
+      key,
+      owner,
+      account: config.account(owner),
+      login: owner,
+      profile: { name, username },
+    };
   }
   async function handle(req, res, path) {
     const deny = () => res.writeHead(403).end("Access denied");
     const redirect = (Location, cookies) =>
       res.writeHead(303, { Location, "Set-Cookie": cookies }).end();
+    if (req.method === "POST" && path === "/auth/renew") {
+      if (req.headers.origin !== config.origin) return deny();
+      return res.writeHead(session(req, res) ? 204 : 401).end();
+    }
     if (req.method === "POST" && path === "/auth/logout") {
       if (req.headers.origin !== config.origin) return deny();
-      revoke(read(req, sessionName));
+      revoke(sessionKey(req));
       res.setHeader("Set-Cookie", cookie(sessionName, "", 0));
       return res.writeHead(204).end();
     }
@@ -251,31 +324,36 @@ export function auth(config, identify = identifyMicrosoft) {
         "该 Microsoft 账号尚未获准。请使用邀请码绑定，或将下方对象 ID 提供给管理员。",
         owner,
       );
-    revoke(read(req, sessionName));
+    revoke(sessionKey(req));
     const id = random();
-    if (sessions.size >= 128) revoke(sessions.keys().next().value);
-    sessions.set(id, {
+    const valid = sweep();
+    if (valid.size >= 128) revoke(valid.values().next().value);
+    insert.run(
+      digest(id),
+      scopeId,
       owner,
-      account: config.account(owner),
-      login: owner,
-      // Display metadata stays in this browser session, never in the device DB.
-      profile: { name: profile.name || "", username: profile.username || "" },
-      expires: Date.now() + 8 * 3600000,
-      sockets: new Set(),
-    });
+      profile.name || "",
+      profile.username || "",
+      Date.now() + sessionLifetime,
+    );
     return redirect("/", [
       cookie(stateName(state), "", 0),
-      cookie(sessionName, id, 8 * 3600),
+      cookie(sessionName, id, sessionSeconds),
     ]);
   }
   return {
     handle,
     sweep,
-    session(req) {
-      const s = find(req);
-      return s?.expires > Date.now() && granted(config, s.owner)
-        ? s
-        : undefined;
+    session,
+    close: () => db.close(),
+    attach({ key }, ws) {
+      const group = sockets.get(key) ?? new Set();
+      sockets.set(key, group);
+      group.add(ws);
+      ws.once("close", () => {
+        group.delete(ws);
+        if (!group.size) sockets.delete(key);
+      });
     },
   };
 }

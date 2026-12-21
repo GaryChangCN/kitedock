@@ -11,6 +11,7 @@ export function observeDocument(limit) {
   const skip =
     /^(script|style|noscript|template|link|meta|base|audio|video|source|track|foreignobject|animate.*|set)$/i;
   const previewNodes = new Set();
+  const previewStyles = new WeakMap();
   const previewTag = /^(iframe|object|embed|webview|canvas)$/i;
   const included = (n) =>
     n.nodeType === 3 || (n.nodeType === 1 && !skip.test(n.localName));
@@ -224,6 +225,7 @@ export function observeDocument(limit) {
         if (!n.isConnected && ids.has(n)) {
           function forget(node) {
             previewNodes.delete(node);
+            previewStyles.delete(node);
             ids.delete(node);
             sources.delete(node);
             queue.delete(node);
@@ -299,18 +301,43 @@ export function observeDocument(limit) {
   };
   // Never load a frame, file, or plugin in the controller. Keep its layout
   // slot inert and describe only visible regions of the shared main window.
+  function placeholder(el, key, rows) {
+    // A sidebar can open, close or resize via its parent without mutating
+    // the webview. Its inert replacement must still reserve the same space.
+    const css = getComputedStyle(el);
+    const style = [
+      "width",
+      "height",
+      "display",
+      "position",
+      "top",
+      "left",
+      "right",
+      "bottom",
+      "margin",
+      "flex",
+      "vertical-align",
+      "box-sizing",
+      "visibility",
+    ]
+      .map((k) => k + ":" + css.getPropertyValue(k))
+      .join(";");
+    if (previewStyles.get(el) === style) return;
+    previewStyles.set(el, style);
+    rows.push([key, "div", [["style", style]], [], false]);
+  }
   let lastRegions = "[]",
     nextCheck = 0,
     regionRevision = 0;
-  function previewRegions(force) {
+  function previewRegions(force, rows) {
     if (!force && performance.now() < nextCheck) return;
     nextCheck = performance.now() + 500;
     const regions = [];
     for (const el of previewNodes) {
-      if (regions.length >= 6) break;
+      if (!el.isConnected || !ids.has(el)) continue;
+      placeholder(el, ids.get(el), rows);
       if (
-        !el.isConnected ||
-        !ids.has(el) ||
+        regions.length >= 6 ||
         el.checkVisibility?.({
           checkOpacity: true,
           checkVisibilityCSS: true,
@@ -425,9 +452,13 @@ export function observeDocument(limit) {
         scrolled.size ||
         innerWidth !== w ||
         innerHeight !== h;
-      const regions = geometryChanged ? undefined : previewRegions(resuming);
+      const rows = [];
+      const regions = geometryChanged
+        ? undefined
+        : previewRegions(resuming, rows);
       if (
         regions === undefined &&
+        !rows.length &&
         !first &&
         !selectionDirty &&
         !hoverDirty &&
@@ -448,8 +479,7 @@ export function observeDocument(limit) {
       }
       w = innerWidth;
       h = innerHeight;
-      const rows = [],
-        sent = new Set(),
+      const sent = new Set(),
         offsets = [];
       const packet = { type: "dom", width: w, height: h, rows, offsets };
       packet.caret = insertionPoint();
@@ -461,25 +491,7 @@ export function observeDocument(limit) {
         else {
           if (previewTag.test(n.localName)) {
             previewNodes.add(n);
-            const css = getComputedStyle(n);
-            const style = [
-              "width",
-              "height",
-              "display",
-              "position",
-              "top",
-              "left",
-              "right",
-              "bottom",
-              "margin",
-              "flex",
-              "vertical-align",
-              "box-sizing",
-              "visibility",
-            ]
-              .map((k) => k + ":" + css.getPropertyValue(k))
-              .join(";");
-            rows.push([key, "div", [["style", style]], [], false]);
+            placeholder(n, key, rows);
             return key;
           }
           if (n instanceof HTMLImageElement) trackImage(n, key, packet);
@@ -514,7 +526,7 @@ export function observeDocument(limit) {
       for (const n of scrolled)
         if (ids.has(n) && n.isConnected)
           offsets.push([id(n), n.scrollLeft, n.scrollTop]);
-      const previews = geometryChanged ? previewRegions(true) : regions;
+      const previews = geometryChanged ? previewRegions(true, rows) : regions;
       if (previews) packet.previews = previews;
       // Resolve references only after new nodes have received IDs.
       if (first) packet.canConfirmTouch = true;

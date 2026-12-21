@@ -15,6 +15,7 @@ const files = new Map(
   [
     "index.html",
     "app.js",
+    "activity.js",
     "keyboard.js",
     "picker.js",
     "setup.js",
@@ -193,7 +194,12 @@ export function relay(env = process.env, identify, provider) {
         .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
         .end(files.get("/invite.html")[0]);
     }
-    const session = login.session(req);
+    // Device polling, asset loads and websocket reconnects are not user activity.
+    const entering =
+      req.method === "GET" &&
+      ["/", "/index.html", "/devices.html"].includes(path) &&
+      req.headers["sec-fetch-site"] !== "cross-site";
+    const session = login.session(req, entering ? res : undefined);
     if (
       path.startsWith("/api/cli/") ||
       path === "/api/paired" ||
@@ -330,7 +336,6 @@ export function relay(env = process.env, identify, provider) {
     if (!streams.delete(s.ticket)) return;
     if (current.get(s.key) === s) current.delete(s.key);
     clearTimeout(s.timer);
-    s.session.sockets.delete(s.viewer);
     s.viewer.close(code);
     s.remote?.close();
   }
@@ -377,7 +382,7 @@ export function relay(env = process.env, identify, provider) {
     if (
       active &&
       tag?.[1] === "resume" &&
-      (active.page !== page || active.session !== session)
+      (active.page !== page || active.session.key !== session.key)
     )
       return viewer.close(4001, "Already controlled");
     if (active) finish(active, 4001);
@@ -385,7 +390,7 @@ export function relay(env = process.env, identify, provider) {
       s = { key, ticket, session, agent, viewer, page };
     streams.set(ticket, s);
     current.set(key, s);
-    session.sockets.add(viewer);
+    login.attach(session, viewer);
     viewer.once("close", () => finish(s));
     viewer.on("message", (raw, binary) => {
       if (viewer.readyState !== 1) return;
@@ -500,6 +505,7 @@ export function relay(env = process.env, identify, provider) {
   heartbeat.unref();
   server.on("close", () => {
     clearInterval(heartbeat);
+    login.close();
     paired.close();
     config.invites.close();
   });
