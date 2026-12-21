@@ -143,17 +143,38 @@ export async function authorize(server, label, show, sleep = wait) {
   }
   fail(errors.expired);
 }
-export async function login(v) {
-  if (existsSync(file))
-    return fail(
-      "Already paired. Run kitedock status or kitedock logout first.",
-    );
+function unchanged(previous) {
+  const current = credentials();
+  return current.server === previous.server && current.key === previous.key;
+}
+
+export async function login(v, ask) {
   const server = origin(v.server);
-  const label = v.device ?? "desktop-" + randomBytes(3).toString("hex");
+  const previous = existsSync(file) ? credentials() : undefined;
+  const label =
+    v.device ?? previous?.label ?? "desktop-" + randomBytes(3).toString("hex");
   if (!validLabel(label)) return fail(errors.invalid_label);
   mkdirSync(directory, { mode: 0o700, recursive: true });
   if (process.platform !== "win32" && statSync(directory).mode & 0o077)
     return fail("Restrict ~/.kitedock to its owner (chmod 700).");
+  if (previous) {
+    if (!ask || previous.server === server)
+      return fail(
+        "Already paired with " +
+          previous.server +
+          ". Run kitedock logout first, or kitedock logout --local if offline.",
+      );
+    const answer = await ask(
+      "Switch " +
+        previous.server +
+        " → " +
+        server +
+        " after sign-in?\n" +
+        "Stop any active sharing first (kitedock stop). The old device will not be revoked. [y/N] ",
+    );
+    if (!/^(y|yes)$/i.test(answer))
+      return fail("Switch cancelled. Pairing unchanged.");
+  }
   const d = await authorize(server, label, (code, link) => {
     console.log(
       "Pairing " +
@@ -170,8 +191,17 @@ export async function login(v) {
       execFile("open", [link], () => {});
   });
   if (!d) return;
+  const next = previous ? file + "." + randomBytes(12).toString("hex") : file;
   try {
-    writeFileSync(file, JSON.stringify(d) + "\n", { flag: "wx", mode: 0o600 });
+    writeFileSync(next, JSON.stringify(d) + "\n", { flag: "wx", mode: 0o600 });
+    if (previous) {
+      try {
+        if (!unchanged(previous)) throw Error("Pairing changed");
+        renameSync(next, file);
+      } finally {
+        rmSync(next, { force: true });
+      }
+    }
   } catch {
     await post(server, "logout", {
       "X-Mirror-Device": d.id,
@@ -182,9 +212,7 @@ export async function login(v) {
     );
   }
   console.log(
-    "Paired " +
-      d.label +
-      ". Run kitedock to select which apps to share.",
+    "Paired " + d.label + ". Run kitedock to select which apps to share.",
   );
 }
 export async function rename(label) {
@@ -216,14 +244,28 @@ export async function rename(label) {
     rmSync(next, { force: true });
   }
 }
-export async function logout() {
+export async function logout({ local = false } = {}) {
+  if (!existsSync(file)) {
+    console.log("Not paired.");
+    return;
+  }
+  if (local) {
+    unlinkSync(file);
+    console.log(
+      "Local pairing removed. The device was not revoked on the server.",
+    );
+    return;
+  }
   const d = credentials();
   const res = await post(d.server, "logout", {
     "X-Mirror-Device": d.id,
     Authorization: "Bearer " + d.key,
-  });
-  if (!res.ok && res.status !== 403)
-    return fail("Could not revoke device. Retry or revoke it in the web UI.");
+  }).catch(() => null);
+  if (!res || (!res.ok && res.status !== 403))
+    return fail(
+      "Could not revoke device. Local pairing kept. Retry or use kitedock logout --local to forget it without server revocation.",
+    );
+  if (!unchanged(d)) return fail("Pairing changed. Check kitedock status.");
   unlinkSync(file);
   console.log(
     res.ok

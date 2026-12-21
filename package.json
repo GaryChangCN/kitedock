@@ -1,6 +1,6 @@
 {
   "name": "kitedock",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -26,6 +26,7 @@
   },
   "files": [
     "cli.js",
+    "sharing.js",
     "launch.js",
     "updates.js",
     "login.js",

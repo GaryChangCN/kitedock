@@ -95,7 +95,7 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.10.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.10.1 --registry=https://registry.npmjs.org
 kitedock --version
 kitedock login mirror.example.org --name "家里的 Mac"
 kitedock status
@@ -106,6 +106,17 @@ kitedock status
 中继验证 Microsoft ID 令牌的签名、签发方、受众、有效期和租户，使用 [对象 ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference) 匹配白名单。邮箱和显示名称不会授予访问权限。设备归属按租户和对象 ID 隔离，允许不同账号使用相同设备名。服务器保存设备凭据摘要及归属，邀请记录保存在同一数据卷。
 
 本机 `~/.kitedock/device.json` 保存该设备专属凭据，不要复制到其他电脑。每个本地用户一次绑定一台服务器。登录后需在前台显式启动共享。
+
+### 停止共享和切换服务器
+
+以下命令适用于 CLI 0.10.1 及以上版本。旧版启动的共享需先在原终端按 Ctrl+C 停止。
+
+- `kitedock stop` 可在另一个终端停止当前系统用户的所有本机共享，包括正在重连的进程。保留配对，桌面应用继续运行。
+- `kitedock status` 显示绑定的服务器、设备名和账号 ID。
+- 若要撤销旧设备，先运行 `kitedock logout`。旧服务器无法访问时，使用 `kitedock logout --local` 清除本机配对，旧服务器上的设备记录仍会保留。恢复访问后可在旧站点「管理设备」中移除。
+- 也可以在交互式终端直接运行 `kitedock login new.example.org`。确认后仅联系新服务器，登录成功才替换本机配对，默认沿用设备名。取消或登录失败会保留旧配对。切换不会撤销旧服务器上的设备。
+
+切换或清除配对后，使用旧配对的新版共享进程会停止。新服务器登录成功后，需重新运行共享命令。
 
 ### CLI 更新提醒
 

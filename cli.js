@@ -5,6 +5,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { applications, legacyApps } from "./public/apps.js";
 import { watchUpdates } from "./updates.js";
 import { start } from "./client.js";
+import { listenForStop, stopShares } from "./sharing.js";
 import { createInterface } from "node:readline/promises";
 import { devices } from "./devices.js";
 import { localStatus, prepareApp } from "./launch.js";
@@ -30,7 +31,7 @@ async function pair(v) {
   if (v.device === undefined && process.argv.length === 2 && interactive)
     v.device =
       (await ask("Device name (Enter for a random name): ")) || undefined;
-  await login(v);
+  await login(v, interactive ? ask : undefined);
 }
 async function main() {
   const str = { type: "string" };
@@ -42,6 +43,7 @@ async function main() {
       name: str,
       apps: str,
       "no-open": { type: "boolean" },
+      local: { type: "boolean" },
       "key-file": str,
       "generate-key": { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -64,18 +66,23 @@ async function main() {
   kitedock antigravity           Share Antigravity desktop (macOS native, frames)
   kitedock all [--name "Home"]   Share DeepSeek Harness and Codex (legacy)
   kitedock start --apps opencode,antigravity   Share a custom selection
+  kitedock stop                  Stop all your local shares, keep pairing
   kitedock status                Check pairing, local debugger ports and windows
-  kitedock logout
+  kitedock logout                Revoke this device and remove local credentials
+  kitedock logout --local        Forget pairing offline (no server revocation)
   kitedock --version
 
 Save your work first. Codex and DeepSeek Harness start automatically on macOS.
 If local debugging is off, KiteDock quits and restarts the selected app.
 Run in the foreground. Ctrl+C stops sharing without removing the device.
+To switch servers, stop sharing and run login with the new domain.
+Confirm the switch in a terminal. The old server keeps its device record.
 Only share apps you own via a trusted HTTPS relay.
 Also supported: login --server https://mirror.example.org, start --apps dsh,codex
 Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     return;
   }
+  if (v.local && command !== "logout") throw Error();
   if (v.name !== undefined) {
     if (
       (!["login", "start", "all"].includes(command) &&
@@ -97,11 +104,32 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
     return pair({ ...v, server: args[0] || v.server });
   }
   if (args.length) throw Error();
-  if (command === "logout") return logout();
+  if (command === "stop") {
+    if (Object.keys(v).length) throw Error();
+    const count = await stopShares();
+    if (count === null) {
+      console.error(
+        "Stop not confirmed. Check the sharing terminal or press Ctrl+C there.",
+      );
+      process.exitCode = 1;
+    } else {
+      console.log(
+        count
+          ? "Stopped sharing. Pairing unchanged."
+          : "No active shares found.",
+      );
+    }
+    return;
+  }
+  if (command === "logout") {
+    if (Object.keys(v).some((key) => key !== "local")) throw Error();
+    return logout({ local: v.local });
+  }
   if (command === "status") {
     try {
       const d = credentials();
       console.log("Saved pairing: " + d.label + " · " + d.server);
+      console.log("Account ID: " + d.login);
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
       console.log("Not paired. Run kitedock login <server>.");
@@ -195,6 +223,19 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
       "Open one visible window per native app. macOS 14+, Xcode Command Line Tools, Screen Recording and Accessibility for this terminal are required.",
     );
   }
+  let stopUpdates,
+    stopSharing,
+    stopped = false;
+  const cleanup = listenForStop(stop, v["key-file"] ? undefined : d);
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    stopUpdates?.();
+    stopSharing?.();
+    cleanup();
+  }
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
   const prepared = await Promise.all(
     apps.map(async (app) => {
       if (app.native) return true;
@@ -208,25 +249,21 @@ Legacy static keys: --server URL --device ID --key-file PATH --apps dsh`);
       }
     }),
   );
+  if (stopped) return;
   if (!prepared.some(Boolean)) {
+    stop();
     process.exitCode = 1;
     return;
   }
   console.log("Sharing " + d.label + " via " + d.server);
-  const stopUpdates = watchUpdates(version);
-  const stopSharing = start({
+  stopUpdates = watchUpdates(version);
+  stopSharing = start({
     url: "wss://" + new URL(d.server).host,
     id: d.id,
     key: d.key,
     apps,
     resolve: local.resolve,
   });
-  const stop = () => {
-    stopUpdates();
-    stopSharing();
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
 }
 main().catch((error) => {
   if (error.code === "ENOENT") {
