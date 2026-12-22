@@ -14,9 +14,17 @@ export function pairing(config, provider = deviceProvider) {
     owner TEXT NOT NULL, credential TEXT NOT NULL UNIQUE,
     UNIQUE(account,label)
   ) STRICT`);
+  // Keep the credential and unique label while a device is off the picker.
+  db.exec(`CREATE TABLE IF NOT EXISTS hidden_devices(
+    id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE
+  ) STRICT`);
+  const hide = db.prepare("INSERT OR IGNORE INTO hidden_devices(id) VALUES(?)");
+  const restore = db.prepare("DELETE FROM hidden_devices WHERE id=?");
   const find = db.prepare("SELECT * FROM devices WHERE id=?");
   const list = db.prepare(
-    "SELECT id,label FROM devices WHERE account=? AND owner=? ORDER BY label",
+    `SELECT d.id,d.label,h.id IS NOT NULL AS hidden
+     FROM devices d LEFT JOIN hidden_devices h ON h.id=d.id
+     WHERE d.account=? AND d.owner=? ORDER BY d.label`,
   );
   const remove = db.prepare("DELETE FROM devices WHERE id=? AND account=?");
   const insert = db.prepare(
@@ -133,7 +141,14 @@ export function pairing(config, provider = deviceProvider) {
     get,
     sweep,
     close: () => db.close(),
-    list: (session) => list.all(session.account, session.owner),
+    list: (session) =>
+      list
+        .all(session.account, session.owner)
+        .map(({ id, label, hidden }) =>
+          hidden ? { id, label, hidden: true } : { id, label },
+        ),
+    hide: (id) => hide.run(id),
+    restore: (id) => restore.run(id),
     canView(session, id) {
       const d = get(id);
       return d?.account === session.account && d.owner === session.owner;

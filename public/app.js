@@ -139,6 +139,21 @@ const { open: openPicker, close: closePicker } = picker({
   launch,
   restore,
   account,
+  forgetDevice(host) {
+    for (const [id, tab] of tabs) {
+      if (tab.host !== host || tab === route) continue;
+      tabs.delete(id);
+      drafts.delete(id);
+      if (selected === id) {
+        selected = null;
+        $("#draft").value = "";
+      }
+    }
+    if (saved("mirror.host", "") === host) save("mirror.host", "");
+    save("mirror.app." + host, "");
+    rememberTabs();
+    renderTabs();
+  },
 });
 let tabs = new Map(),
   tabsKey,

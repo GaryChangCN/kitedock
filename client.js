@@ -103,7 +103,7 @@ export function start({ url, id, key, apps, resolve, log = console.log }) {
     ws.once("close", (code) => {
       if (code === 4004) {
         stopped = true;
-        log("Device revoked. Run kitedock logout before pairing again.");
+        log("Device revoked. Run kitedock device logout before pairing again.");
       }
       clearTimeout(report);
       for (const timer of timers) clearTimeout(timer);

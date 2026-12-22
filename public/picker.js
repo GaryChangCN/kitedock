@@ -54,10 +54,18 @@ function options(list, items, value, select, empty) {
   list.scrollTop = previousScroll;
 }
 
-export function picker({ saved, save, launch, restore, account }) {
+export function picker({
+  saved,
+  save,
+  launch,
+  restore,
+  account,
+  forgetDevice,
+}) {
   const panel = $("#routes"),
     start = $("#start"),
     refresh = $("#refresh"),
+    hide = $("#hideDevice"),
     add = $("#addComputer"),
     instructions = $("#instructions");
   let devices = [],
@@ -128,6 +136,7 @@ export function picker({ saved, save, launch, restore, account }) {
         !!current || !!devices.length,
       );
     $("#computer").textContent = d?.label || "选择设备";
+    hide.hidden = !relay || !d?.offline;
     $("#presence").textContent = !d
       ? "待连接"
       : d.offline
@@ -137,7 +146,7 @@ export function picker({ saved, save, launch, restore, account }) {
     $("#count").textContent = devices.length
       ? online + " 台在线 · 共 " + devices.length + " 台"
       : relay
-        ? "尚未添加电脑"
+        ? "暂无可显示的电脑"
         : "";
     $("#hosts").hidden = relay && !devices.length;
     options(
@@ -317,6 +326,41 @@ export function picker({ saved, save, launch, restore, account }) {
       }
     }
   }
+  hide.onclick = async () => {
+    const target = device();
+    if (
+      !relay ||
+      !target?.offline ||
+      !confirm(
+        "从「我的设备」删除“" +
+          target.label +
+          "”及当前浏览器中的相关标签和草稿？配对会保留，电脑重新上线后自动显示。",
+      )
+    )
+      return;
+    hide.disabled = true;
+    try {
+      const response = await fetch(
+        "/api/hide/" + encodeURIComponent(target.id),
+        {
+          method: "POST",
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (response.status === 403) return location.reload();
+      if (!response.ok && response.status !== 409) throw Error();
+      if (response.ok) forgetDevice(target.id);
+      if (!panel.open) return;
+      notice(response.ok ? "" : "该设备已重新上线，未从列表删除。");
+      request?.abort();
+      request = null;
+      await load(true);
+    } catch {
+      if (panel.open) notice("未能确认删除结果，请刷新设备列表。");
+    } finally {
+      hide.disabled = false;
+    }
+  };
   refresh.onclick = () => load(true);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) load(true);

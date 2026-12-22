@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, stat, writeFile, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,74 @@ function newer(latest, current) {
   for (const [i, n] of latest.split(".").map(Number).entries())
     if (n !== parts[i]) return n > parts[i];
   return false;
+}
+
+const registry = "https://registry.npmjs.org";
+async function latestVersion(request, ms, signal) {
+  const timeout = AbortSignal.timeout(ms);
+  const response = await request(registry + "/kitedock/latest", {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    redirect: "error",
+  });
+  if (!response.ok) throw Error("Registry unavailable");
+  const { version } = await response.json();
+  if (typeof version !== "string" || !stable.test(version))
+    throw Error("Invalid stable version");
+  return version;
+}
+
+// An explicit update bypasses the daily reminder and never restarts a share.
+export async function updateCLI(
+  current,
+  {
+    checkOnly = false,
+    request = fetch,
+    run = execFileSync,
+    log = console.log,
+  } = {},
+) {
+  let version;
+  try {
+    version = await latestVersion(request, 10000);
+  } catch {
+    throw Error("无法从 npm 官方仓库获取最新稳定版本，请检查网络后重试。");
+  }
+  if (!newer(version, current)) {
+    log(
+      "KiteDock " + current + " 无需更新，npm 最新稳定版为 " + version + "。",
+    );
+    return;
+  }
+  log("KiteDock " + current + " → " + version);
+  if (checkOnly) {
+    log("运行 kitedock update 安装更新。");
+    return;
+  }
+  try {
+    run(
+      "npm",
+      [
+        "install",
+        "--global",
+        "kitedock@" + version,
+        "--registry=" + registry,
+        "--ignore-scripts",
+      ],
+      { stdio: "inherit" },
+    );
+  } catch {
+    throw Error(
+      "安装失败，请检查 npm 和全局安装目录的写入权限，或手动运行 npm install -g kitedock@" +
+        version +
+        " --registry=" +
+        registry,
+    );
+  }
+  log(
+    "已全局安装 KiteDock " +
+      version +
+      "。运行 kitedock --version 核对版本。正在运行的共享需重新启动才会使用新版。",
+  );
 }
 
 // The timestamp also rate-limits failures. Never send device or relay metadata.
@@ -41,23 +110,14 @@ export async function checkUpdate(
       if (error.code !== "ENOENT") return;
     }
     await writeFile(marker, "", { flag: "wx", mode: 0o600 });
-    const timeout = AbortSignal.timeout(3500);
-    const response = await request(
-      "https://registry.npmjs.org/kitedock/latest",
-      {
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        redirect: "error",
-      },
-    );
-    if (!response.ok) return;
-    const { version } = await response.json();
+    const version = await latestVersion(request, 3500, signal);
     if (!signal?.aborted && newer(version, current))
       notify(
         "KiteDock 有新版本 " +
           current +
           " → " +
           version +
-          "。结束共享后运行 npm install -g kitedock@latest，再重新启动共享。",
+          "。运行 kitedock update 更新，然后重新启动共享。",
       );
   } catch {
     // Offline, read-only home, another client checking, or invalid metadata.

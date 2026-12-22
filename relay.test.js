@@ -904,8 +904,15 @@ test("device registration survives restarts, enforces stable ID and rejects stal
   const [, other] = await pair("笔记本 2");
   assert.equal(registry.rename(d.id, other.label)[0], 409);
   assert.equal(registry.rename(d.id, "工作电脑")[0], 200);
+  registry.hide(d.id);
   registry.close();
   registry = pairing(config, provider);
+  assert.equal(
+    registry
+      .list({ owner: alice, account: config.account(alice) })
+      .find((row) => row.id === d.id).hidden,
+    true,
+  );
   assert.equal(registry.get(d.id).credential, digest(d.key));
   assert.equal(registry.get(d.id).label, "工作电脑");
   assert.ok(
@@ -1315,3 +1322,54 @@ test(
     }
   },
 );
+
+test("hiding offline devices preserves credentials and restores only on authenticated reconnect", async (t) => {
+  const provider = fakeMicrosoft();
+  const { login, dial, request, host } = await fixture(t, auto, provider);
+  const a = await login(),
+    b = await login("second");
+  const d = await authorize(
+    "http://" + host,
+    "old Mac",
+    () => {},
+    provider.sleep,
+  );
+  const hide = "/api/hide/" + d.id,
+    restore = "/api/restore/" + d.id;
+  const devices = async () =>
+    JSON.parse((await request("/api/devices?offline=1", a)).text);
+  const managed = async () =>
+    JSON.parse((await request("/api/paired", a)).text).devices[0];
+  for (const path of [hide, restore]) {
+    assert.equal((await request(path, b, "POST")).status, 403);
+    assert.equal(
+      (await request(path, a, "POST", "https://other.example")).status,
+      403,
+    );
+    assert.equal((await request(path, a)).status, 403);
+  }
+  assert.equal((await request(hide, a, "POST")).status, 200);
+  assert.deepEqual(await devices(), []);
+  assert.equal((await managed()).hidden, true);
+  assert.equal((await request(restore, a, "POST")).status, 200);
+  assert.equal((await devices())[0].offline, true);
+  assert.equal((await request(hide, a, "POST")).status, 200);
+  const connect = (token) =>
+    dial("/agent", {
+      "X-Mirror-Device": d.id,
+      Authorization: "Bearer " + token,
+    });
+  await once(connect(random()), "error");
+  assert.deepEqual(await devices(), []);
+  const agent = connect(d.key);
+  await once(agent, "open");
+  assert.equal((await request(hide, a, "POST")).status, 409);
+  assert.equal((await devices())[0].id, d.id);
+  assert.equal((await managed()).hidden, undefined);
+  agent.close();
+  await once(agent, "close");
+  assert.equal((await devices())[0].offline, true);
+  await request(hide, a, "POST");
+  assert.equal((await request("/api/revoke/" + d.id, a, "POST")).status, 200);
+  assert.equal(await managed(), undefined);
+});

@@ -71,7 +71,7 @@ for (const button of targets) {
       : "请先保存工作。共享命令会自动启动 " + button.textContent + "，若已运行但未开启本地调试，会自动退出并重启。";
     $("#launch").closest(".cmd").hidden = !native;
     $("#launch").textContent = native ? "open -a " + button.textContent : "";
-    $("#share").textContent = "kitedock " + id;
+    $("#share").textContent = "kitedock control " + id;
   };
 }
 const toast = $(".toast");

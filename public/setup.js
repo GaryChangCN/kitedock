@@ -2,15 +2,15 @@ import { applications } from "./apps.js";
 
 export function loginCommand(origin) {
   if (/^https:\/\/\[[a-f0-9:]+\](:\d+)?$/i.test(origin))
-    return "kitedock login '" + origin + "'";
+    return "kitedock device login '" + origin + "'";
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return null;
-  return "kitedock login " + origin;
+  return "kitedock device login " + origin;
 }
 
 export function shareCommands(scope) {
   const app = applications.get(scope);
   if (!app && scope !== "all") throw Error("Unknown app");
-  const share = "kitedock " + scope;
+  const share = "kitedock control " + (scope === "all" ? "codex dsh" : scope);
   return app?.native ? ["open -a " + app.label, share] : [share];
 }
 
@@ -72,7 +72,7 @@ export function setupGuide(root, { back, finish }) {
       </div>
       <div><strong>启动共享</strong> · 已配对的电脑无需重新登录
         <div class="share"></div>
-        保持终端运行，按 Ctrl+C 停止共享。
+        保持终端运行，按 Ctrl+C 停止共享。若旧版不支持 control，请先运行安装命令升级到 0.14.0 或以上版本。
       </div>
     </div>
     <div class="guide-page" hidden>
@@ -95,14 +95,16 @@ export function setupGuide(root, { back, finish }) {
   find(".login").append(
     login ? command(login) : "请通过 HTTPS 打开本站后获取登录命令。",
   );
-  find(".rename").append(command('kitedock rename "家里的 Mac"'));
+  find(".rename").append(command('kitedock device rename "家里的 Mac"'));
   find(".status").append(command("kitedock status"));
   find(".back").hidden = !back;
   find(".back").onclick = back;
   function choose(scope) {
     for (const b of choices) b.setAttribute("aria-pressed", b.value === scope);
     find(".launch-hint").textContent = applications.get(scope)?.native
-      ? "打开 " + applications.get(scope).label + " 独立桌面版，仅保留一个主窗口。需要 macOS 14+、Xcode 命令行工具，并为终端授予屏幕录制和辅助功能权限。仅支持画面流。"
+      ? "打开 " +
+        applications.get(scope).label +
+        " 独立桌面版，仅保留一个主窗口。需要 macOS 14+、Xcode 命令行工具，并为终端授予屏幕录制和辅助功能权限。仅支持画面流。"
       : "请先保存工作。下方命令会自动启动所选应用。若应用已运行但未开启本地调试，KiteDock 会先正常退出再重启它。";
     const commands = shareCommands(scope);
     find(".share").replaceChildren(command(commands.pop()));

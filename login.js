@@ -60,7 +60,7 @@ const errors = {
   device_flow_disabled:
     "Enable public client flows in the Microsoft app registration.",
   rate_limit: "Too many login requests. Wait a minute and try again.",
-  expired: "Sign-in expired. Run kitedock login again.",
+  expired: "Sign-in expired. Run kitedock device login again.",
 };
 const fail = (reason) => {
   console.error(reason);
@@ -162,7 +162,7 @@ export async function login(v, ask) {
       return fail(
         "Already paired with " +
           previous.server +
-          ". Run kitedock logout first, or kitedock logout --local if offline.",
+          ". Run kitedock device logout first, or kitedock device logout --local if offline.",
       );
     const answer = await ask(
       "Switch " +
@@ -170,7 +170,7 @@ export async function login(v, ask) {
         " → " +
         server +
         " after sign-in?\n" +
-        "Stop any active sharing first (kitedock stop). The old device will not be revoked. [y/N] ",
+        "Stop any active sharing first (kitedock control stop). The old device will not be revoked. [y/N] ",
     );
     if (!/^(y|yes)$/i.test(answer))
       return fail("Switch cancelled. Pairing unchanged.");
@@ -263,7 +263,7 @@ export async function logout({ local = false } = {}) {
   }).catch(() => null);
   if (!res || (!res.ok && res.status !== 403))
     return fail(
-      "Could not revoke device. Local pairing kept. Retry or use kitedock logout --local to forget it without server revocation.",
+      "Could not revoke device. Local pairing kept. Retry or use kitedock device logout --local to forget it without server revocation.",
     );
   if (!unchanged(d)) return fail("Pairing changed. Check kitedock status.");
   unlinkSync(file);

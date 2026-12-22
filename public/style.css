@@ -1920,3 +1920,36 @@ body:not(.choosing) .personal {
     padding: 0 6px;
   }
 }
+
+#hideDevice {
+  margin-left: auto;
+  flex: none;
+  color: var(--critical);
+  font-size: 12px;
+  padding: 0 8px;
+}
+#hideDevice:hover {
+  background: var(--critical-bg);
+}
+.inventory li button.restore {
+  color: var(--strong-blue);
+  background: var(--selected);
+}
+@media (max-width: 510px) {
+  .inventory li {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .inventory li strong {
+    min-width: 95px;
+  }
+  .inventory li button {
+    padding: 0 7px;
+  }
+  #hideDevice {
+    padding: 0 4px;
+  }
+  #hideDevice svg {
+    display: none;
+  }
+}

@@ -205,6 +205,8 @@ export function relay(env = process.env, identify, provider) {
     if (
       path.startsWith("/api/cli/") ||
       path === "/api/paired" ||
+      path.startsWith("/api/hide/") ||
+      path.startsWith("/api/restore/") ||
       path.startsWith("/api/revoke/")
     ) {
       return manage(req, res, path, session).catch(() =>
@@ -240,7 +242,7 @@ export function relay(env = process.env, identify, provider) {
           }));
         const online = new Set(list.map((d) => d.id));
         for (const d of paired.list(session)) {
-          if (!online.has(d.id))
+          if (!d.hidden && !online.has(d.id))
             list.push({ ...d, apps: [], offline: !agents.has(d.id) });
         }
       }
@@ -282,11 +284,19 @@ export function relay(env = process.env, identify, provider) {
       });
     }
     if (req.method !== "POST") return send(403);
-    if (path.startsWith("/api/revoke/")) {
+    const action = /^\/api\/(revoke|hide|restore)\/([^/]+)$/.exec(path);
+    if (action) {
       if (!session || req.headers.origin !== config.origin) return send(403);
-      const id = path.slice("/api/revoke/".length);
+      const [, operation, id] = action;
       if (!paired.canView(session, id)) return send(403);
-      return send(unpair(id, session.account) ? 200 : 403);
+      if (operation === "revoke")
+        return send(unpair(id, session.account) ? 200 : 403);
+      if (operation === "hide") {
+        // An offline row may have reconnected while the dialog was open.
+        if (agents.has(id)) return send(409);
+        paired.hide(id);
+      } else paired.restore(id);
+      return send(200);
     }
     if (
       req.headers.origin !== undefined ||
@@ -342,6 +352,7 @@ export function relay(env = process.env, identify, provider) {
     s.remote?.close();
   }
   function register(ws, id) {
+    if (!config.keys.has(id)) paired.restore(id);
     const agent = { ws, id, apps: [] };
     agents.set(id, agent);
     ws.on("message", (raw, binary) => {

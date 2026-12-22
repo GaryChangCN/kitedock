@@ -114,9 +114,9 @@
           <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
           <p class="requirements" aria-live="polite">请先保存工作。共享命令会自动启动 Codex，若已运行但未开启本地调试，会自动退出并重启。</p>
           <div class="cmd"><span>安装客户端</span><code>npm i -g kitedock</code><button class="copy" aria-label="复制安装命令"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd"><span>首次配对</span><code>kitedock login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>首次配对</span><code>kitedock device login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd" hidden><span>打开独立桌面版</span><code id="launch"></code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd"><span>保持前台运行，按 Ctrl+C 停止共享</span><code id="share">kitedock codex</code><button class="copy" aria-label="复制共享命令"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>保持前台运行，按 Ctrl+C 停止共享</span><code id="share">kitedock control codex</code><button class="copy" aria-label="复制共享命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>可选 · 查看配对、端口和窗口状态</span><code>kitedock status</code><button class="copy" aria-label="复制状态命令"><svg><use href="#copy"/></svg></button></div>
         </div>
       </div>
@@ -126,7 +126,13 @@
         <div class="eyebrow">CHANGELOG</div>
         <h2 id="changes-title">更新日志</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.13.0">v0.13.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>统一 CLI 命令，清理离线设备</h3>
+          <p>用 <code>kitedock control codex dsh</code> 共享多个应用，<code>kitedock device</code> 管理配对。旧命令继续可用。</p>
+          <p>旧版请先用 npm 升级，此后可直接运行 <code>kitedock update</code>。从「我的设备」删除离线电脑会保留配对，重新上线时自动显示。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.13.0">v0.13.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>远端剪贴板、无限画布和标签恢复</h3>
           <p>复制和粘贴由被控 Mac 执行。控制栏可查看最近一次复制的文本，插入草稿后再编辑。请同步升级中继和 Mac 客户端，并重新启动共享。</p>
           <p>在单窗口画布上拖动和缩放，手机支持双指操作。刷新后保留桌面标签，只有选中的标签建立控制连接。</p>

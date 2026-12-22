@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkUpdate } from "./updates.js";
+import { checkUpdate, updateCLI } from "./updates.js";
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), "kd-update-"));
@@ -32,10 +32,7 @@ test("CLI checks only the public stable version once per day and compares numeri
   assert.equal(calls[0].url, "https://registry.npmjs.org/kitedock/latest");
   assert.equal(calls[0].options.redirect, "error");
   assert.equal(calls[0].options.headers, undefined);
-  assert.match(
-    notices[0],
-    /0\.9\.1 → 0\.10\.0.*npm install -g kitedock@latest/,
-  );
+  assert.match(notices[0], /0\.9\.1 → 0\.10\.0.*kitedock update/);
   for (const version of [
     "0.9.1",
     "0.8.14",
@@ -59,4 +56,61 @@ test("offline update checks stay silent and retry after the cooldown", async (t)
   await expire();
   await check("1.0.0");
   assert.equal(notices.length, 1);
+});
+
+test("explicit updates check stable releases and install exactly the checked version", async () => {
+  const runs = [],
+    messages = [];
+  const update = (version, checkOnly = false) =>
+    updateCLI("0.14.0", {
+      request: async () => Response.json({ version }),
+      log: (msg) => messages.push(msg),
+      run: (...args) => runs.push(args),
+      checkOnly,
+    });
+  await update("0.14.0");
+  await update("0.9.0");
+  await update("0.15.0", true);
+  assert.match(messages.at(-1), /kitedock update/);
+  assert.equal(runs.length, 0);
+  await update("1.0.0");
+  assert.deepEqual(runs, [
+    [
+      "npm",
+      [
+        "install",
+        "--global",
+        "kitedock@1.0.0",
+        "--registry=https://registry.npmjs.org",
+        "--ignore-scripts",
+      ],
+      { stdio: "inherit" },
+    ],
+  ]);
+});
+
+test("failed updates reject bad registry replies and report npm failures", async () => {
+  for (const request of [
+    async () => Response.json({ version: "2.0.0-beta" }),
+    async () => Response.json({ version: "2.0.0 --foo" }),
+    async () => new Response(null, { status: 503 }),
+    async () => {
+      throw Error("offline");
+    },
+  ]) {
+    await assert.rejects(
+      updateCLI("1.0.0", { request, run: assert.fail }),
+      /无法从 npm/,
+    );
+  }
+  await assert.rejects(
+    updateCLI("1.0.0", {
+      request: async () => Response.json({ version: "1.0.1" }),
+      log: () => {},
+      run: () => {
+        throw Error("EACCES");
+      },
+    }),
+    /安装失败/,
+  );
 });

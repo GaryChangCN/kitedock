@@ -25,7 +25,7 @@
 
 1. **搭中继**。选择 [NAS 部署](#在-nas-部署) 或 [独立服务器部署](#独立服务器部署)，配置 HTTPS、Microsoft 登录和白名单。官网是静态介绍页，登录请使用自己的中继域名。
 2. **配对 Mac**。安装 Node.js 22 或更高版本，在中继网页点击「添加电脑」，按指引安装客户端、配对并按应用提示配置权限。详见 [登录和连接电脑](#登录和连接电脑)。
-3. **开始共享**。先保存工作，未开启本地调试的 Codex 或 DeepSeek Harness 会自动重启。在 Mac 的终端运行 `kitedock codex`、`kitedock dsh`、`kitedock opencode` 或 `kitedock antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
+3. **开始共享**。先保存工作，未开启本地调试的 Codex 或 DeepSeek Harness 会自动重启。在 Mac 的终端运行 `kitedock control codex`、`kitedock control dsh`、`kitedock control opencode` 或 `kitedock control antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
 4. **浏览器接手**。用同一账号登录自己的中继，选择电脑、应用和通道，点击「开始控制」。
 
 Mac 主动通过出站 WSS 连接中继，无需打洞或在 Mac 的网络上开放入站端口。中继负责账号验证、设备管理和转发连接，可以接触画面和输入内容。请在可信主机上部署。桌面客户端仅转发允许的操作，不向网页开放任意 CDP 指令。
@@ -95,9 +95,9 @@ docker compose exec -T relay node invite.js revoke guest@example.org
 从 0.3.x 升级前请备份数据卷。先用旧客户端退出旧配对，服务端和客户端一起升级到 0.4.x。旧 GitHub 登录和设备凭据不会自动迁移到 Microsoft，须重新登录绑定。原域名和隧道可以保留。删除旧登录配置，在微软应用中注册同域名的回调地址。
 
 ```sh
-npm install --global kitedock@0.13.0 --registry=https://registry.npmjs.org
+npm install --global kitedock@0.14.0 --registry=https://registry.npmjs.org
 kitedock --version
-kitedock login mirror.example.org --name "家里的 Mac"
+kitedock device login mirror.example.org --name "家里的 Mac"
 kitedock status
 ```
 
@@ -109,16 +109,18 @@ kitedock status
 
 ### 停止共享和切换服务器
 
-以下命令适用于 CLI 0.10.1 及以上版本。旧版启动的共享需先在原终端按 Ctrl+C 停止。
+以下分组命令适用于 CLI 0.14.0 及以上版本。
 
-- `kitedock stop` 可在另一个终端停止当前系统用户的所有本机共享，包括正在重连的进程。保留配对，桌面应用继续运行。
-- `kitedock status` 显示绑定的服务器、设备名和账号 ID。
-- 若要撤销旧设备，先运行 `kitedock logout`。旧服务器无法访问时，使用 `kitedock logout --local` 清除本机配对，旧服务器上的设备记录仍会保留。恢复访问后可在旧站点「管理设备」中移除。
-- 也可以在交互式终端直接运行 `kitedock login new.example.org`。确认后仅联系新服务器，登录成功才替换本机配对，默认沿用设备名。取消或登录失败会保留旧配对。切换不会撤销旧服务器上的设备。
+- `kitedock control stop` 可在另一个终端停止当前系统用户的所有本机共享，包括正在重连的进程。保留配对，桌面应用继续运行。
+- `kitedock device status` 查看配对的服务器、设备名和账号 ID。`kitedock control status` 检查本机应用端口和窗口。`kitedock status` 一次查看两类信息。
+- 若要撤销旧设备，先运行 `kitedock device logout`。旧服务器无法访问时，使用 `kitedock device logout --local` 清除本机配对，旧服务器上的设备记录仍会保留。恢复访问后可在旧站点「管理设备」中移除。
+- 也可以在交互式终端直接运行 `kitedock device login new.example.org`。确认后仅联系新服务器，登录成功才替换本机配对，默认沿用设备名。取消或登录失败会保留旧配对。切换不会撤销旧服务器上的设备。
 
 切换或清除配对后，使用旧配对的新版共享进程会停止。新服务器登录成功后，需重新运行共享命令。
 
-### CLI 更新提醒
+### 更新 CLI
+
+从 0.14.0 起，运行 `kitedock update --check` 可只检查版本，运行 `kitedock update` 会通过 npm 全局安装最新稳定版。命令不会降级、修改配对或中断正在运行的共享。更新后在原终端按 Ctrl+C 停止旧共享，再执行共享命令。0.13.0 及更早版本请先执行一次 `npm install -g kitedock@latest --registry=https://registry.npmjs.org`。
 
 从 0.9.1 起，在终端启动共享时，客户端会在后台向 npm 官方仓库查询 KiteDock 最新稳定版。每台 Mac 的同一用户每天最多查询一次，长时间运行也会检查。有新版时显示版本号和升级命令，不会自动安装或重启。检查不发送配对信息、应用内容或中继地址。设置 `NO_UPDATE_NOTIFIER=1` 可关闭提醒。CI 和非交互日志默认跳过。
 
@@ -126,10 +128,10 @@ kitedock status
 
 | Mac 应用 | 共享命令 | 可用通道 |
 | --- | --- | --- |
-| Codex | `kitedock codex` | DOM 流、画面流 |
-| DeepSeek Harness | `kitedock dsh` | DOM 流、画面流 |
-| OpenCode 桌面版 | `kitedock opencode` | 单窗口画面流 |
-| Antigravity 独立桌面版 | `kitedock antigravity` | 单窗口画面流 |
+| Codex | `kitedock control codex` | DOM 流、画面流 |
+| DeepSeek Harness | `kitedock control dsh` | DOM 流、画面流 |
+| OpenCode 桌面版 | `kitedock control opencode` | 单窗口画面流 |
+| Antigravity 独立桌面版 | `kitedock control antigravity` | 单窗口画面流 |
 
 **OpenCode 和 Antigravity** 需要客户端和中继均为 0.9.0 或以上。已有 Microsoft 配对可继续使用。请使用 macOS 14 或以上版本，安装 Xcode 命令行工具（`xcode-select --install`）。在「系统设置 → 隐私与安全性」中，给运行 KiteDock 的终端开启屏幕录制和辅助功能权限，然后重启终端。这些是系统级权限，请只授予可信终端，用完可以撤回。
 
@@ -139,19 +141,18 @@ kitedock status
 
 `kitedock status` 可查看配对信息、调试地址和窗口状态，未配对时也能检查本机。调试端口已开启但主窗口未就绪时，请打开主窗口。只有在 Mac 上执行共享命令才会自动启动或重启应用，查看状态和刷新网页不会触发重启。按 Ctrl+C 停止共享后，正常退出并重新打开应用可关闭调试端口。
 
-直接运行 `kitedock` 可交互式配对和选择应用。已配对的电脑也可以直接用下面任一命令，按 Ctrl+C 停止共享。旧命令 `kitedock login --server https://mirror.example.org` 和 `kitedock start --apps dsh,codex` 仍可用。
+直接运行 `kitedock` 可交互式配对和选择应用。用 `kitedock control --help` 或 `kitedock device --help` 查看分组帮助。共享多个应用时用空格分隔名称。
 
 ```sh
-kitedock dsh     # 仅 DeepSeek Harness
-kitedock codex   # 仅 Codex
-kitedock opencode      # 仅 OpenCode
-kitedock antigravity   # 仅 Antigravity
-kitedock all           # 保留原有范围，仅 DeepSeek Harness 和 Codex
-kitedock start --apps opencode,antigravity
-kitedock start --apps dsh,codex,opencode,antigravity
+kitedock control codex dsh
+kitedock control opencode antigravity
+kitedock control codex dsh opencode antigravity
+kitedock control stop
 ```
 
-用 `kitedock rename "工作电脑"` 给本机改名，或启动时运行 `kitedock all --name "家里的 Mac"`。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。静态密钥设备仍使用管理员配置的 ID。
+旧版的 `kitedock codex`、`kitedock dsh`、`kitedock opencode`、`kitedock antigravity`、`kitedock start --apps dsh,codex` 和顶层配对、停止命令继续可用。`kitedock all` 和 `kitedock control all` 都只共享 Codex 和 DeepSeek Harness。
+
+用 `kitedock device rename "工作电脑"` 给本机改名，或启动时运行 `kitedock control codex dsh --name "家里的 Mac"`。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。静态密钥设备仍使用管理员配置的 ID。
 
 网页左侧选择设备，右侧选择应用和通道，点击「开始控制」。设备列表在前台每 15 秒更新，也可以手动刷新。点击工具栏「＋」打开新连接，点通道名更换通道，确认前保留原连接。每个标签对应一台电脑上的一个应用。只有当前标签保持控制流，切换时断开旧连接。浏览器按账号在 localStorage 保存标签顺序、设备 ID、应用和通道，刷新后点击标签重新连接。点「断开」保留标签，点「×」移除标签。关闭当前标签时会尝试连接相邻标签。一个应用同时仅允许一个控制页面，若已有其他页面连接，点击「接管控制」会断开原页面。
 
@@ -187,7 +188,7 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 - 登录使用 Microsoft OIDC 授权码、一次性 state、nonce 和 PKCE。网页登录有效期为 30 天，打开控制台、返回前台、点击、滚动或输入时自动续期，续期至少间隔 5 分钟。设备轮询和连接心跳不会续期。点退出立即撤销该会话并断开控制连接。
 - 使用 Compose 的持久化数据卷或将 `KITEDOCK_DB` 指向持久化文件，已完成的登录可以跨中继重启保留。SQLite 保存会话凭据的 SHA-256 摘要、应用与账号标识、显示信息及到期时间，不保存原始 Cookie 或 Microsoft 令牌。从旧版首次升级时，原来的内存会话需重新登录一次。
-- 在网页右上角头像菜单选择「管理设备」，可查看本账号的在线和离线电脑、远程移除配对并断开现有控制连接。本机 `kitedock logout` 撤销配对并删除凭据。若已从网页移除，先运行 logout 清理本机凭据再 login。撤销网页登录不会撤销设备配对。
+- 在「我的设备」中选中离线电脑，点「从列表删除」可以清理旧条目和当前浏览器中该电脑的桌面标签。配对和设备名仍保留，电脑重新连接时自动显示，也可以在头像菜单的「管理设备」中恢复显示。选择「解除配对」会撤销凭据并断开现有连接，再次接入需要重新登录。本机 `kitedock device logout` 撤销配对并删除凭据。若已从网页移除，先运行 logout 清理本机凭据再 login。撤销网页登录不会撤销设备配对。
 - 旧版静态设备可继续通过 `DEVICE_KEYS` 和 `DEVICE_ACCESS` 显式授权。多用户模式必须给每台静态设备配置授权，格式为 `设备名:对象ID+对象ID`，多台设备用英文逗号分隔。迁移到 OAuth 后从环境中移除对应静态条目，保留数据库卷。不要分享密钥、令牌、部署文件或数据库。
 - 直连时 TLS 在 Caddy 终止，隧道模式下在 Cloudflare 终止。终止 TLS 的服务和中继服务器管理员可以接触明文。镜像可能包含文档中屏幕外的数据。不要共享终端日志、浏览器导出、部署目录或容器环境变量。使用独立的主机名，保护 Microsoft 和 Cloudflare 账号并启用多因素认证。
 - 调试端口可能让本机其他进程控制应用。使用完毕后正常退出并重新启动应用以关闭调试。客户端仅在前台运行，不安装后台服务。
@@ -196,4 +197,4 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 `npm ci && npm test` 运行模拟桌面、授权、WebSocket 和输入边界测试。`npm start` 仅在本机回环地址启动无认证开发版，不要用隧道暴露它。NAS 使用独立的 `relay.js`，不会启动开发服务。
 
-推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.13.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。
+推送 main 会构建 CLI 制品和 GHCR 的 main 镜像。版本标签（例如 `v0.14.0`）需匹配 package.json，生成对应版本和 latest 镜像。npm 通过 [可信发布](https://docs.npmjs.com/trusted-publishers/) 绑定本仓库的 `npm.yml` 工作流。GitHub Actions 使用短期 OIDC 凭据直接发布 CLI，无需保存 npm 写入令牌。镜像版本通过 `KITEDOCK_IMAGE` 覆盖。

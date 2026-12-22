@@ -13,17 +13,22 @@ async function load() {
   const { devices } = await response.json();
   account.textContent = devices.length + " 台已配对电脑";
   list.replaceChildren();
-  for (const { id, label, online } of devices) {
+  for (const { id, label, online, hidden } of devices) {
     const item = document.createElement("li"),
       name = document.createElement("strong"),
       state = document.createElement("span"),
       revoke = document.createElement("button");
     name.textContent = label;
-    state.textContent = online ? "在线" : "离线";
+    state.textContent = online ? "在线" : hidden ? "已隐藏" : "离线";
     state.classList.toggle("online", online);
-    revoke.textContent = "移除";
+    revoke.textContent = "解除配对";
     revoke.onclick = async () => {
-      if (!confirm("确认移除 " + label + " 并立即断开连接？")) return;
+      if (
+        !confirm(
+          "确认解除与“" + label + "”的配对并断开连接？再次使用需要重新登录。",
+        )
+      )
+        return;
       revoke.disabled = true;
       try {
         const result = await fetch("/api/revoke/" + id, { method: "POST" });
@@ -34,7 +39,25 @@ async function load() {
         account.textContent = "操作失败，请刷新后重试。";
       }
     };
-    item.append(name, state, revoke);
+    item.append(name, state);
+    if (hidden) {
+      const restore = document.createElement("button");
+      restore.className = "restore";
+      restore.textContent = "恢复显示";
+      restore.onclick = async () => {
+        restore.disabled = true;
+        try {
+          const result = await fetch("/api/restore/" + id, { method: "POST" });
+          if (!result.ok) throw Error();
+          await load();
+        } catch {
+          restore.disabled = false;
+          account.textContent = "恢复失败，请刷新后重试。";
+        }
+      };
+      item.append(restore);
+    }
+    item.append(revoke);
     list.append(item);
   }
 }

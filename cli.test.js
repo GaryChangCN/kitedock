@@ -132,7 +132,7 @@ async function startClients(t, apps) {
   const saved = readFileSync(file, "utf8");
   const exits = [];
   for (const app of apps) {
-    const child = spawn(process.execPath, ["cli.js", app], {
+    const child = spawn(process.execPath, ["cli.js"].concat(app), {
       env: {
         ...process.env,
         HOME: home,
@@ -179,4 +179,41 @@ test("local logout ends the old share even while reconnecting", async (t) => {
   assert.deepEqual(await Promise.all(exits), [[0, null]]);
   assert.equal(existsSync(file), false);
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test("device commands manage pairing independently of control commands", (t) => {
+  const { run, file, requests } = fixture(t);
+  const invoke = (...args) => run("offline", "cli.js", ...args);
+  const status = invoke("device", "status");
+  assert.match(status.stdout, /Saved pairing: Office/);
+  assert.doesNotMatch(status.stdout, /Codex/);
+  for (const args of [
+    ["device", "stop"],
+    ["control", "logout"],
+    ["control", "dsh", "bogus"],
+    ["control", "codex", "--apps", "dsh"],
+    ["update", "--local"],
+    ["update", "codex"],
+  ])
+    assert.equal(invoke(...args).status, 1);
+  assert.equal(existsSync(requests), false);
+  assert.equal(invoke("device", "logout", "--local").status, 0);
+  assert.equal(existsSync(file), false);
+  const check = invoke("update", "--check");
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /npm/);
+  assert.equal(
+    readFileSync(requests, "utf8").trim(),
+    "https://registry.npmjs.org/kitedock/latest",
+  );
+});
+
+test("control accepts several apps and stops the share without unpairing", async (t) => {
+  const { run, file, saved, exits } = await startClients(t, [
+    ["control", "opencode", "antigravity"],
+  ]);
+  const stopped = run("offline", "cli.js", "control", "stop");
+  assert.equal(stopped.status, 0, stopped.stderr);
+  assert.deepEqual(await Promise.all(exits), [[0, null]]);
+  assert.equal(readFileSync(file, "utf8"), saved);
 });
