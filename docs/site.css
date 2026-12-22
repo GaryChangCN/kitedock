@@ -126,6 +126,9 @@ li p { margin-top: 8px }
 .version a:hover { text-decoration: underline }
 .version span { padding: 3px 8px; border-radius: 6px; background: #eaf2ff; color: #214fbd; font-size: 12px }
 #changelog .links { margin: 0 0 0 28px }
+.canvas-preview { display: inline-flex; align-items: center; gap: 7px; color: var(--blue); font-size: 15px; font-weight: 550; padding: 12px 0 }
+.canvas-preview:hover { text-decoration: underline; text-underline-offset: 4px }
+#changelog p b { color: var(--ink); font-weight: 600 }
 #todo { padding: clamp(22px,2.6vw,36px); border: 1px solid #d7e5fa; border-radius: 24px; background: linear-gradient(150deg,#edf6ff,#f8faff) }
 #todo h2 { font-size: 30px }
 #todo p { font-size: 15px }

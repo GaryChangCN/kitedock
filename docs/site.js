@@ -31,6 +31,12 @@ function slide(index) {
   $(".zoom").classList.remove("full");
   $(".zoom").scrollTo(0, 0);
 }
+$(".canvas-preview")?.addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  slide(shots.findIndex(button => button.dataset.file === "canvas"));
+  dialog.showModal();
+});
 shots.forEach((button, i) => button.onclick = () => slide(i));
 for (const button of all(".next,.prev"))
   button.onclick = () => slide(current + (button.matches(".next") ? 1 : -1));

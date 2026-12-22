@@ -22,6 +22,7 @@
     <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.58.1.8-.25.8-.56v-2.17c-3.26.7-3.95-1.37-3.95-1.37-.53-1.35-1.3-1.7-1.3-1.7-1.06-.73.08-.72.08-.72 1.18.09 1.8 1.21 1.8 1.21 1.05 1.8 2.75 1.28 3.42.98.11-.76.41-1.28.75-1.57-2.6-.29-5.34-1.3-5.34-5.79 0-1.28.46-2.33 1.21-3.15-.13-.3-.53-1.49.12-3.11 0 0 .99-.32 3.22 1.2a11 11 0 0 1 5.86 0c2.23-1.52 3.22-1.2 3.22-1.2.65 1.62.25 2.81.12 3.11.76.82 1.21 1.87 1.21 3.15 0 4.5-2.74 5.49-5.35 5.78.42.36.8 1.08.8 2.17v3.18c0 .31.21.67.8.56A11.7 11.7 0 0 0 12 .6Z"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
     <symbol id="tick" viewBox="0 0 24 24"><path d="m4 13 5 5 11-12"/></symbol>
+    <symbol id="canvas" viewBox="0 0 24 24"><rect x="2" y="5" width="9" height="14" rx="2"/><rect x="13" y="5" width="9" height="14" rx="2"/><path d="M2 9h9m2 0h9"/></symbol>
     <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17v4m-5 0h10"/></symbol>
     <symbol id="laptop" viewBox="0 0 24 24"><path d="M4 16V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10M2 16h20v1a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z"/></symbol>
     <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5.5 9h.1M10 9h.1m4.1 0h.1m4.2 0h.1M5.5 12h.1m4.4 0h.1m4.1 0h.1m4.2 0h.1M9 15.5h6"/></symbol>
@@ -36,7 +37,7 @@
   <header>
     <a class="brand" href="./"><img src="assets/kite.svg" alt="" width="39" height="39">Kite<span>Dock</span></a>
     <nav id="nav" aria-label="页面导航">
-      <a href="#tour">界面实拍</a>
+      <a href="#tour">界面演示</a>
       <a href="#compare">有何不同</a>
       <a href="#start">快速开始</a>
       <a href="#changelog">更新日志</a>
@@ -55,7 +56,7 @@
         <button class="install copy" title="复制 Mac 客户端安装命令" aria-label="复制 Mac 客户端安装命令"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
       </div>
     </section>
-    <section id="tour" class="tour" aria-label="界面实拍">
+    <section id="tour" class="tour" aria-label="界面演示">
       <div class="glass">
         <div class="window">
           <div class="bar">
@@ -63,19 +64,20 @@
             <button class="prev" aria-label="上一张"><svg><use href="#left"/></svg></button>
             <button class="next" aria-label="下一张"><svg><use href="#left"/></svg></button>
             <span class="address"><svg><use href="#lock"/></svg>kite.example.org</span>
-            <button class="expand" aria-label="放大界面实拍"><svg><use href="#expand"/></svg></button>
+            <button class="expand" aria-label="放大界面演示"><svg><use href="#expand"/></svg></button>
           </div>
-          <button class="photo" aria-label="查看大图"><img src="assets/codex.png" width="2480" height="1548" alt="KiteDock 在浏览器中显示 Mac 上的 Codex 对话和文件变更" fetchpriority="high"></button>
+          <button class="photo" aria-label="查看大图"><img src="assets/canvas.png" width="2480" height="1548" alt="无限画布上并排显示 Codex 的天气卡片设计和 DeepSeek Harness 的温度换算测试，蓝框标出正在控制的 Codex" fetchpriority="high"></button>
         </div>
       </div>
-      <div class="switcher" role="group" aria-label="切换实拍截图">
-        <button aria-pressed="true" data-file="codex" data-desc="在浏览器里查看 Mac 上的 Codex 对话和文件变更"><svg><use href="#screen"/></svg>远程会话</button>
+      <div class="switcher" role="group" aria-label="切换界面演示">
+        <button aria-pressed="true" data-file="canvas" data-desc="在无限画布上并排查看 Codex 和 DeepSeek Harness，点击窗口切换控制。"><svg><use href="#canvas"/></svg>无限画布</button>
+        <button aria-pressed="false" data-file="codex" data-desc="在浏览器里查看 Mac 上的 Codex 对话和文件变更"><svg><use href="#screen"/></svg>远程会话</button>
         <button aria-pressed="false" data-file="device" data-desc="选择在线电脑、应用，以及 DOM 流或画面流"><svg><use href="#laptop"/></svg>选择设备</button>
         <button aria-pressed="false" data-file="input" data-desc="在本地用拼音编辑草稿，插入文字和发送回车分开操作"><svg><use href="#keyboard"/></svg>中文输入</button>
         <button aria-pressed="false" data-file="guide" data-desc="深色模式下的启动共享指南，可复制所选应用的启动命令"><svg><use href="#moon"/></svg>共享指南</button>
       </div>
-      <p class="caption" aria-live="polite">在浏览器里查看 Mac 上的 Codex 对话和文件变更</p>
-      <p class="note">KiteDock 界面实拍，设备、项目和对话使用演示数据。浏览器外框为绘制效果。</p>
+      <p class="caption" aria-live="polite">在无限画布上并排查看 Codex 和 DeepSeek Harness，点击窗口切换控制。</p>
+      <p class="note">设备、项目和对话均为虚构示例。画布中的应用内容和浏览器外框为示意。</p>
     </section>
     <section id="compare" class="section">
       <div class="eyebrow">工作方式</div>
@@ -127,9 +129,14 @@
         <h2 id="changes-title">更新日志</h2>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
-          <h3>在画布上并排操作多个应用，按远端选区编辑文本</h3>
-          <p>打开多个标签后，进入无限画布并点「多应用」。DOM 流和画面流可以并排显示，点击窗口切换控制。更新了 Codex、DeepSeek Harness 和 OpenCode 图标，也可以在设备管理页删除离线电脑。</p>
-          <p>DOM 流显示输入框光标和选区，支持长按选词、拖动选择、剪切、粘贴、撤销和重做。确认远端插入后才清空草稿。请同步升级中继和 Mac 客户端并重新启动共享。</p>
+          <h3>把多个应用放在同一张无限画布上</h3>
+          <p>一边看 Codex 改界面，一边看 DeepSeek Harness 跑测试。打开两个或更多桌面标签，点控制栏的「无限画布」，再点「多应用」。点击窗口切换控制，蓝框标出当前接收输入的应用。</p>
+          <p>DOM 流和画面流可以并排显示。点「移动」后拖动画布、滚轮缩放，触屏可用双指平移和缩放。退出多应用模式后，只保留当前连接。</p>
+          <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>查看多应用画布示意图</a>
+          <p><b>远端编辑</b>　DOM 流显示输入框和富文本编辑区的光标、选区。手机长按可选词，拖动可选取一段文字。控制栏支持全选、复制、剪切、粘贴、撤销和重做。</p>
+          <p><b>剪贴板与草稿</b>　复制和粘贴默认使用被控 Mac 的剪贴板。点「查看最新文本」后，可选「复制到本机」或「插入草稿」。远端确认插入后才会清空未改动的草稿。</p>
+          <p><b>设备管理</b>　更新了 Codex、DeepSeek Harness 和 OpenCode 的图标。删除离线设备会保留配对，设备重新上线时自动显示。</p>
+          <p>请同步升级中继和 Mac 客户端，重启共享后刷新控制页。</p>
         </article>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><time datetime="2026-12-22">2026.12.22</time></div>
@@ -177,7 +184,7 @@
         </article>
         <article>
           <h3>跨设备剪贴板</h3>
-          <p>在控制端和远端 Mac 之间双向复制、粘贴文本，由你决定何时传输。</p>
+          <p>计划支持将控制端的文本直接写入远端 Mac 的系统剪贴板。现在可以先粘贴到草稿，再插入远端输入框。</p>
         </article>
       </section>
     </div>
@@ -200,7 +207,7 @@
     <a href="https://www.npmjs.com/package/kitedock">npm</a>
     <a href="https://github.com/GaryChangCN/kitedock">GitHub <svg><use href="#out"/></svg></a>
   </footer>
-  <dialog aria-label="实拍大图">
+  <dialog aria-label="界面演示大图">
     <div class="viewer"><div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><button class="prev" aria-label="上一张"><svg><use href="#left"/></svg></button><button class="next" aria-label="下一张"><svg><use href="#left"/></svg></button><span class="address"></span><button class="close" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
     <div class="zoom"><img alt=""></div></div>
   </dialog>
