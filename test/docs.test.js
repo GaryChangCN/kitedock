@@ -7,7 +7,7 @@ const zh = readFileSync(new URL("index.html", root), "utf8");
 const en = readFileSync(new URL("en.html", root), "utf8");
 
 function values(page, attribute) {
-  const pattern = new RegExp('\\s' + attribute + '="([^"]+)"', "g");
+  const pattern = new RegExp("\\s" + attribute + '="([^"]+)"', "g");
   return Array.from(page.matchAll(pattern), (match) => match[1]);
 }
 
@@ -32,6 +32,28 @@ test("site links, SVG references and gallery images resolve locally", () => {
     }
     for (const file of values(page, "data-file")) {
       assert.ok(existsSync(new URL("assets/" + file + ".png", root)), file);
+    }
+  }
+});
+
+test("README and guide links resolve in both languages", () => {
+  const paths = ["README", "guides/lan", "guides/public", "guides/usage"];
+  for (const path of paths) {
+    for (const suffix of [".md", ".en.md"]) {
+      const file = new URL("../" + path + suffix, root);
+      const body = readFileSync(file, "utf8");
+      for (const [, ref] of body.matchAll(/\]\(([^)]+)\)/g)) {
+        const target = new URL(ref, file);
+        if (target.protocol !== "file:") continue;
+        assert.ok(existsSync(target), file.pathname + " → " + ref);
+        if (!target.hash) continue;
+        const fragment = decodeURIComponent(target.hash.slice(1));
+        const headings = readFileSync(target, "utf8").matchAll(/^#+ (.+)$/gm);
+        const ids = Array.from(headings, ([, title]) =>
+          title.toLowerCase().replaceAll(" ", "-"),
+        );
+        assert.ok(ids.includes(fragment), file.pathname + " → " + ref);
+      }
     }
   }
 });
