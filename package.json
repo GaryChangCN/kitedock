@@ -16,7 +16,7 @@
     "jose": "6.3.1",
     "ws": "^8.23.3"
   },
-  "description": "KiteDock desktop client for your self-hosted web relay. Share selected Codex, DeepSeek Harness, OpenCode or Antigravity windows with your authenticated browser.",
+  "description": "Cast Codex, DeepSeek Harness, OpenCode and Antigravity windows from your Mac to a browser through a self-hosted relay.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GaryChangCN/kitedock.git"
@@ -48,5 +48,5 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
-  "license": "UNLICENSED"
+  "license": "AGPL-3.0-only"
 }
