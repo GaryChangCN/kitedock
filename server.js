@@ -17,6 +17,8 @@ const assets = new Map(
     ["/latency.js", "latency.js", "text/javascript"],
     ["/keyboard.js", "keyboard.js", "text/javascript"],
     ["/app.js", "app.js", "text/javascript"],
+    ["/board.js", "board.js", "text/javascript"],
+    ["/workspace.js", "workspace.js", "text/javascript"],
     ["/activity.js", "activity.js", "text/javascript"],
     ["/theme.js", "theme.js", "text/javascript"],
     ["/favicon.svg", "favicon.svg", "image/svg+xml"],

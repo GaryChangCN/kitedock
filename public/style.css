@@ -299,18 +299,13 @@ body:not(.folded) #expand {
   border: none;
   transform-origin: 0 0;
 }
-#surface.reading iframe {
-  pointer-events: auto;
-  user-select: text;
-}
 #caret {
   position: absolute;
   width: 1.5px;
   background: #4176e6;
   pointer-events: none;
 }
-main:not(:has(#keys:focus)) #caret,
-#surface.reading #caret {
+main:not(:has(#keys:focus)) #caret {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -322,10 +317,6 @@ main:not(:has(#keys:focus)) #caret,
       opacity: 0;
     }
   }
-}
-#surface.reading {
-  outline: 2px solid #627fe4;
-  outline-offset: -2px;
 }
 .signin {
   display: grid;
@@ -802,7 +793,7 @@ body:not(.choosing):has(#toolbar) .brand strong {
   gap: 7px;
   color: var(--muted);
 }
-.live:not(:has(.reading)) #state {
+.live #state {
   display: none;
 }
 .rtt {
@@ -1389,9 +1380,6 @@ button[type="submit"]:hover,
   #tabs:not(.duplicate) .tab:has([aria-pressed="false"]) span {
     display: none;
   }
-  .tab:has([aria-pressed="false"]) button + button {
-    display: none;
-  }
   .tab:has([aria-pressed="false"]) {
     padding-right: 0;
   }
@@ -1519,7 +1507,8 @@ button[type="submit"]:hover,
 #keyboard span {
   font-size: 12px;
 }
-#tools {
+#tools,
+#clipPanel {
   margin: 0;
   position: fixed;
   inset: auto 10px auto auto;
@@ -1822,4 +1811,112 @@ body:not(.choosing) .personal {
 #invite button {
   min-height: 44px;
   font-size: 14px;
+}
+
+#viewport.board {
+  overflow: clip;
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(
+      circle at center,
+      var(--line) 1px,
+      transparent 1.2px
+    )
+    center / 18px 18px;
+}
+.board #surface {
+  cursor: auto;
+}
+.board.hand #surface {
+  cursor: grab !important;
+}
+.board.moving,
+.board.moving #surface {
+  cursor: grabbing !important;
+}
+#boardTools {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+  padding: 4px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 3px 16px #1b31451c;
+}
+#boardTools button {
+  min-width: 34px;
+  padding: 0 8px;
+}
+#boardTools #boardFit {
+  min-width: 62px;
+  font-variant-numeric: tabular-nums;
+}
+:is(#boardOut, #boardIn, #boardExit) {
+  font-size: 19px;
+}
+#hand[aria-pressed="true"],
+#toolbar #clipboard[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--strong-blue);
+}
+#clipPanel {
+  width: min(310px, calc(100vw - 16px));
+  overflow: auto;
+}
+#clipHost {
+  color: var(--muted);
+  max-width: 62%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#clipHint {
+  display: block;
+  margin: 9px 3px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.clip-actions {
+  display: flex;
+  gap: 6px;
+}
+.clip-actions button {
+  flex: 1;
+  border-color: var(--line);
+  padding: 0 5px;
+}
+#clipPanel #remotePaste {
+  color: var(--strong-blue);
+  background: var(--selected);
+}
+#clipText {
+  margin: 10px 0 0;
+  border-radius: 9px;
+  background: var(--soft);
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28dvh;
+  overflow: auto;
+  user-select: text;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+}
+@media (max-width: 420px) {
+  #keyboard span,
+  #pause span {
+    display: none;
+  }
+  #toolbar nav {
+    gap: 0;
+  }
+  #toolbar #pause {
+    padding: 0 6px;
+  }
 }

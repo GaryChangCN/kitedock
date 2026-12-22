@@ -151,3 +151,46 @@ test("early input is only released for the latest confirmed touch editor", () =>
   binding.confirmTouch(4, 23);
   assert.deepEqual(sent, []);
 });
+
+test("copy and paste target the Mac once without reading controller text", () => {
+  const { key, keys, sent } = controller();
+  for (const mod of ["ctrlKey", "metaKey"]) {
+    for (const letter of ["C", "V"]) {
+      const code = "Key" + letter;
+      const opts = { [mod]: true, code };
+      assert.ok(key("keydown", letter.toLowerCase(), opts));
+      key("keydown", letter.toLowerCase(), { ...opts, repeat: true });
+      key("keyup", letter.toLowerCase(), opts);
+      assert.deepEqual(
+        sent.splice(0).map((m) => [m.type, m.code, m.modifiers]),
+        [
+          ["keyDown", code, 4],
+          ["keyUp", code, 4],
+        ],
+      );
+    }
+  }
+  let prevented = false;
+  keys.onpaste({
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  keys.value = "controller clipboard";
+  keys.oninput({ inputType: "insertFromPaste" });
+  assert.ok(prevented);
+  assert.equal(keys.value, "");
+  assert.deepEqual(
+    sent.map((m) => m.code),
+    ["KeyV", "KeyV"],
+  );
+});
+
+test("a queued paste is dropped when the remote editor did not get focus", () => {
+  const { binding, sent } = controller();
+  binding.focusTouch({ id: 3, mode: "text" }, 1);
+  binding.edit("KeyV");
+  assert.deepEqual(sent, []);
+  binding.confirmTouch(1, 4);
+  assert.deepEqual(sent, []);
+});

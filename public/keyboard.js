@@ -81,9 +81,27 @@ export function bindKeyboard(keys, dispatch, mods) {
     emit(e.data ?? value());
     clear();
   });
+  // The hidden textarea drives the remote editor. The visible draft keeps
+  // normal local clipboard behavior, including the mobile paste menu.
+  function edit(code) {
+    const copy = code === "KeyC";
+    for (const type of ["keyDown", "keyUp"])
+      send({
+        type,
+        key: copy ? "c" : "v",
+        code,
+        vk: copy ? 67 : 86,
+        modifiers: 4,
+      });
+  }
+  keys.onpaste = (e) => {
+    e.preventDefault();
+    if (!composing) edit("KeyV");
+  };
   keys.oninput = (e) => {
+    if (e.inputType === "insertFromPaste") return clear();
     if (composing || e.isComposing) return;
-    if (!finishing || e.inputType === "insertFromPaste") {
+    if (!finishing) {
       const action = touch && softKeys[e.inputType];
       if (action) {
         const [key, vk] = action;
@@ -123,8 +141,14 @@ export function bindKeyboard(keys, dispatch, mods) {
         return;
       }
       settle();
-      if ((e.metaKey || e.ctrlKey) && ["KeyV", "Space"].includes(e.code))
-        return;
+      if (e.metaKey || e.ctrlKey) {
+        if (e.code === "Space") return;
+        if (!e.altKey && !e.shiftKey && ["KeyC", "KeyV"].includes(e.code)) {
+          e.preventDefault();
+          if (!e.repeat) edit(e.code);
+          return;
+        }
+      }
       if (
         e.key.length === 1 &&
         ((!e.metaKey && !e.ctrlKey) || e.getModifierState?.("AltGraph"))
@@ -144,6 +168,7 @@ export function bindKeyboard(keys, dispatch, mods) {
   };
   return {
     reset,
+    edit,
     focusTouch,
     confirmTouch,
     isTouch: () => !!touch,

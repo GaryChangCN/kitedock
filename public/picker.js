@@ -284,7 +284,7 @@ export function picker({ saved, save, launch, restore, account }) {
       const next = await response.json();
       if (request !== controller) return;
       relay = response.headers.get("X-Mirror-Auth") === "microsoft";
-      account(relay, response.headers.get("X-KiteDock-User"));
+      account(relay, response.headers.get("X-KiteDock-User"), next);
       if (!error && !force && JSON.stringify(next) === JSON.stringify(devices))
         return;
       error = "";

@@ -108,9 +108,6 @@
   check(at(2)?.mode === "email" && at(3)?.id === 26, "Text controls not detected");
   check(!at(4) && !at(5) && !at(6), "Noneditable controls opened the keyboard");
   check(mirror.focusedEditor(20) === 24, "Remote focus lost its editing host");
-  mirror.select(true);
-  check(!at(0), "Reading mode opened the keyboard");
-  mirror.select(false);
   mirror.apply({
     rows: [div(30, "width:1200px;height:4000px"), body([30])],
     offsets: [[0, 32, 900]],

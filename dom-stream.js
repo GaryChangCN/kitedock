@@ -530,8 +530,8 @@ export function observeDocument(limit) {
       if (previews) packet.previews = previews;
       // Resolve references only after new nodes have received IDs.
       if (first) packet.canConfirmTouch = true;
-      if (touchId && selectionDirty) {
-        packet.touchId = touchId;
+      if (first || selectionDirty || resuming) {
+        if (touchId) packet.touchId = touchId;
         packet.focused = ids.get(document.activeElement) ?? 0;
       }
       selectionDirty = false;
@@ -917,7 +917,7 @@ export function domStream(cdp, client, onSize, modern = false) {
           const packet = result.value;
           if (packet.root) {
             packet.canPause = true;
-            if (modern) packet.canZoom = true;
+            if (modern) packet.canZoom = packet.canClipboard = true;
           }
           if (serial) packet.resumed = serial;
           if (paused) pendingPatch = packet;

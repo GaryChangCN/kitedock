@@ -51,11 +51,29 @@
       </div>
       <nav>
         <button
-          id="selectText"
-          aria-pressed="false"
-          aria-label="本地选择文字，暂停远程操作"
+          id="clipboard"
+          aria-label="远端剪贴板"
+          popovertarget="clipPanel"
+          aria-expanded="false"
         >
-          <svg viewBox="0 0 24 24"><path d="M4 8V5h16v3M12 5v14m-4 0h8" /></svg>
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 12h8M8 16h5"
+            />
+            <rect x="8" y="2" width="8" height="5" rx="2" />
+          </svg>
+        </button>
+        <button
+          id="board"
+          aria-label="无限画布"
+          aria-pressed="false"
+          aria-controls="boardTools"
+        >
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"
+            />
+          </svg>
         </button>
         <button
           id="zoom"
@@ -148,6 +166,19 @@
           >退出登录
         </button>
       </div>
+    </div>
+    <div id="clipPanel" popover="auto" role="group" aria-label="远端剪贴板">
+      <div class="tool-caption">远端剪贴板 <span id="clipHost"></span></div>
+      <div class="clip-actions">
+        <button id="remoteCopy">复制选中内容</button>
+        <button id="remotePaste">粘贴到远端</button>
+      </div>
+      <small id="clipHint"></small>
+      <div class="clip-actions">
+        <button id="readClip">查看最新文本</button>
+        <button id="clipDraft" disabled>插入草稿</button>
+      </div>
+      <pre id="clipText" hidden dir="auto" role="status"></pre>
     </div>
     <div id="tools" popover="auto" role="group" aria-label="缩放与刷新">
       <div class="tool-caption">远端应用缩放</div>
@@ -305,6 +336,27 @@
           <canvas hidden aria-label="实时画面"></canvas>
           <span id="caret" hidden aria-hidden="true"></span>
         </div>
+      </div>
+      <div id="boardTools" hidden role="group" aria-label="画布视图">
+        <button
+          id="hand"
+          aria-label="拖动画布"
+          aria-pressed="false"
+          title="拖动画布，滚轮缩放。关闭后可操作远端"
+        >
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12 5l-4-6a1.8 1.8 0 0 1 3-2l1 1Z"
+            />
+          </svg>
+          <span>移动</span>
+        </button>
+        <button id="boardOut" aria-label="缩小画布">−</button>
+        <button id="boardFit" aria-label="适配并居中" title="适配并居中">
+          100%
+        </button>
+        <button id="boardIn" aria-label="放大画布">+</button>
+        <button id="boardExit" aria-label="退出画布" title="退出画布">×</button>
       </div>
       <textarea
         id="keys"

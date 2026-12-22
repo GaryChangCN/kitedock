@@ -87,6 +87,12 @@ export function input(m, width, height) {
       autoRepeat: !!m.repeat,
     };
     if (type === "keyDown" && key === "Enter") p.text = "\r";
+    // macOS editing shortcuts need the corresponding Blink edit command.
+    // Never accept a command name from the viewer.
+    if (type === "keyDown" && modifiers === 4) {
+      if (code === "KeyC") p.commands = ["copy"];
+      if (code === "KeyV") p.commands = ["paste"];
+    }
     return ["Input.dispatchKeyEvent", p];
   }
   const { type, x, y, button, buttons, clickCount, deltaX, deltaY } = m;

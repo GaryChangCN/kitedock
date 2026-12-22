@@ -46,8 +46,7 @@ export function mirrorDOM(frame) {
     caret.style.backgroundColor = point.color;
   }
   const style = doc.createElement("style");
-  const selection = doc.createElement("style");
-  doc.head.replaceChildren(style, selection);
+  doc.head.replaceChildren(style);
   const surface = frame.parentElement;
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
@@ -185,7 +184,6 @@ export function mirrorDOM(frame) {
   const marker = "data-mirror-hover";
   const highlight = "mirror-remote-selection";
   let hovered = new Set(),
-    reading = false,
     latestHover,
     latestRange;
   // Only predict visual feedback. The isolated frame cannot receive
@@ -198,7 +196,7 @@ export function mirrorDOM(frame) {
   function paintHover() {
     const current = new Set();
     const hover = localHover ?? latestHover;
-    if (!reading && hover) {
+    if (hover) {
       for (const key of hover.path) {
         const el = nodes.get(key);
         if (el) current.add(el);
@@ -208,14 +206,13 @@ export function mirrorDOM(frame) {
     for (const el of current) if (!hovered.has(el)) el.setAttribute(marker, "");
     hovered = current;
     const cursor = hover?.cursor;
-    surface.style.cursor = !reading && /^[a-z-]+$/.test(cursor) ? cursor : "";
+    surface.style.cursor = /^[a-z-]+$/.test(cursor) ? cursor : "";
   }
   function hover(point) {
     pointer = point;
     if (hoverFrame) return;
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
-      if (reading) return;
       const leaf = pointer && hit(pointer);
       if (leaf && leaf === lastLeaf) return;
       lastLeaf = leaf;
@@ -244,13 +241,7 @@ export function mirrorDOM(frame) {
     paintHover();
   }
   function scroll(point, dx, dy, latency) {
-    if (
-      reading ||
-      point.modifiers ||
-      previews.size ||
-      !dy ||
-      Math.abs(dx) > Math.abs(dy)
-    )
+    if (point.modifiers || previews.size || !dy || Math.abs(dx) > Math.abs(dy))
       return;
     for (let el = hit(point); el; el = el.parentElement) {
       if (el.scrollHeight <= el.clientHeight || !el.clientHeight) continue;
@@ -276,7 +267,7 @@ export function mirrorDOM(frame) {
     const registry = view.CSS.highlights;
     if (!registry) return;
     registry.delete(highlight);
-    if (reading || !latestRange) return;
+    if (!latestRange) return;
     const [[start, from], [end, to]] = latestRange;
     const a = nodes.get(start),
       b = nodes.get(end);
@@ -305,16 +296,6 @@ export function mirrorDOM(frame) {
       passive: false,
       signal: guards.signal,
     });
-  function select(enabled) {
-    if (enabled) resetPointer();
-    reading = enabled;
-    paintHover();
-    paintSelection();
-    selection.textContent = enabled
-      ? "*{user-select:text!important;cursor:text!important}"
-      : "";
-    if (!enabled) doc.getSelection()?.removeAllRanges();
-  }
   const svg = "http://www.w3.org/2000/svg";
   function attributes(el, list) {
     const names = new Set(list.map(([name]) => name));
@@ -442,7 +423,6 @@ export function mirrorDOM(frame) {
   return {
     apply,
     editor(point) {
-      if (reading) return null;
       const el = editorAt(hit(point));
       if (!el || el.inputMode === "none") return null;
       const mode =
@@ -461,7 +441,6 @@ export function mirrorDOM(frame) {
     scroll,
     resetPointer,
     image,
-    select,
     clear() {
       resetPointer();
       latestRange = latestHover = null;

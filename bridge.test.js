@@ -54,3 +54,45 @@ test("reject arbitrary CDP and invalid controls", () => {
     assert.equal(input(event, 1280, 820), undefined);
   }
 });
+
+test("right clicks preserve button, mask and scaled coordinates", () => {
+  for (const [type, buttons] of [
+    ["mousePressed", 2],
+    ["mouseReleased", 0],
+  ]) {
+    const event = {
+      type,
+      button: "right",
+      buttons,
+      clickCount: 1,
+      x: 0.25,
+      y: 0.5,
+      modifiers: 0,
+    };
+    assert.deepEqual(input(event, 1200, 800), [
+      "Input.dispatchMouseEvent",
+      { ...event, x: 300, y: 400 },
+    ]);
+  }
+});
+
+test("only known Mac shortcuts produce editing commands on key down", () => {
+  for (const [code, command] of [
+    ["KeyC", "copy"],
+    ["KeyV", "paste"],
+    ["KeyX", null],
+  ]) {
+    const m = {
+      type: "keyDown",
+      key: code.at(-1).toLowerCase(),
+      code,
+      vk: code.charCodeAt(3),
+      modifiers: 4,
+      commands: ["delete"],
+    };
+    const commands = (extra) => input({ ...m, ...extra }, 100, 50)[1].commands;
+    assert.deepEqual(commands(), command ? [command] : undefined);
+    assert.equal(commands({ type: "keyUp" }), undefined);
+    assert.equal(commands({ modifiers: 0 }), undefined);
+  }
+});

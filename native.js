@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { clipboardPreview } from "./clipboard.js";
 import { input } from "./bridge.js";
 import { frameQueue } from "./frames.js";
 import { applications } from "./public/apps.js";
@@ -119,6 +120,10 @@ export function nativeSession(client, target, modern, active) {
     false,
   );
   let stopped = false;
+  const preview = clipboardPreview(
+    client,
+    () => modern && !stopped && active(),
+  );
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -153,6 +158,8 @@ export function nativeSession(client, target, modern, active) {
       event.id > 0
     )
       return client.send(JSON.stringify({ type: "pong", id: event.id }));
+    if (event?.type === "clipboard" && width && height)
+      return preview(event.id);
     if (event?.type === "ack") return video.ack(event.seq);
     const cmd = input(event, width, height);
     if (!cmd || event.type === "leave") return;

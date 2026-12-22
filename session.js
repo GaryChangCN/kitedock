@@ -1,3 +1,4 @@
+import { clipboardPreview } from "./clipboard.js";
 import { nativeSession } from "./native.js";
 import { frameQueue } from "./frames.js";
 import { WebSocket } from "ws";
@@ -42,6 +43,10 @@ export async function connect(
       () => sessions.get(key) === client,
     );
   }
+  const preview = clipboardPreview(
+    client,
+    () => modern && !paused && sessions.get(key) === client,
+  );
   const cdp = new WebSocket(url, {
     handshakeTimeout: 3000,
     perMessageDeflate: false,
@@ -253,6 +258,7 @@ export async function connect(
       }
       return;
     }
+    if (m?.type === "clipboard" && width && height) return preview(m.id);
     if (m?.type === "ack") return video?.ack(m.seq);
     if (m?.type === "zoom") return setZoom(m.percent);
     const command = input(

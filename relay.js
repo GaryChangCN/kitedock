@@ -15,6 +15,8 @@ const files = new Map(
   [
     "index.html",
     "app.js",
+    "board.js",
+    "workspace.js",
     "activity.js",
     "keyboard.js",
     "picker.js",

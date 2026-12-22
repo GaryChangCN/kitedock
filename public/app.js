@@ -1,4 +1,6 @@
 import "./activity.js";
+import { bindBoard } from "./board.js";
+import { savedTabs, restoreTabs, tabId } from "./workspace.js";
 import { applications } from "./apps.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
@@ -26,10 +28,7 @@ function save(key, value) {
     localStorage.setItem(key, value);
   } catch {}
 }
-let mode,
-  route,
-  mirror,
-  reading = false;
+let mode, route, mirror;
 let roundTrip = 170;
 const meter = latency(
   (ms, timeout) => {
@@ -54,25 +53,6 @@ const meter = latency(
     if (socket === ws && live) connect(0, true);
   },
 );
-function selectText(enabled) {
-  reading = enabled;
-  $("#selectText").setAttribute("aria-pressed", enabled);
-  $("#selectText").setAttribute(
-    "aria-label",
-    enabled ? "回到远程操作" : "本地选择文字，暂停远程操作",
-  );
-  surface.classList.toggle("reading", enabled);
-  if (live) $("#state").textContent = enabled ? "仅选文字" : "实时";
-  mirror?.select(enabled);
-  if (enabled) {
-    form.hidden = true;
-    $("#keyboard").setAttribute("aria-pressed", "false");
-    keys.blur();
-  }
-  $("#keyboard").disabled = enabled || !live;
-}
-$("#selectText").onclick = () => selectText(!reading);
-
 const profileButton = $("#profile"),
   accountMenu = $("#accountMenu");
 // One stylesheet for the current account and desktop, in this page only.
@@ -89,7 +69,22 @@ function showProfile({ name = "", username = "" } = {}) {
   for (const avatar of document.querySelectorAll(".avatar"))
     avatar.textContent = initials.toUpperCase() || "M";
 }
-async function account(signedIn, key) {
+function tabStorage(key) {
+  return key ? "mirror.tabs.user." + key : "mirror.tabs.local";
+}
+async function account(signedIn, key, devices) {
+  const storage = signedIn && !key ? null : tabStorage(key);
+  if (storage !== tabsKey) {
+    if (tabsKey) {
+      drafts.clear();
+      selected = null;
+      $("#draft").value = "";
+      if (route) return location.reload();
+    }
+    tabsKey = storage;
+    tabs = restoreTabs(storage ? saved(storage, "[]") : "[]", devices);
+    renderTabs();
+  }
   profileButton.hidden = !signedIn;
   if (!signedIn || profileKey !== key) lastStyle = null;
   if (!signedIn) {
@@ -145,9 +140,12 @@ const { open: openPicker, close: closePicker } = picker({
   restore,
   account,
 });
-const tabs = new Map();
-let switching;
-const tabId = (tab) => tab.host + "/" + tab.app;
+let tabs = new Map(),
+  tabsKey,
+  switching;
+function rememberTabs() {
+  if (tabsKey) save(tabsKey, savedTabs(tabs));
+}
 function renderTabs() {
   const list = $("#tabs");
   $("#workspace").hidden = !tabs.size;
@@ -176,9 +174,19 @@ function renderTabs() {
     remove.setAttribute("aria-label", remove.title);
     remove.onclick = () => {
       switching?.abort();
+      const index = [...tabs.keys()].indexOf(id);
       tabs.delete(id);
-      if (route === tab) choose();
-      else renderTabs();
+      rememberTabs();
+      drafts.delete(id);
+      if (selected === id) {
+        selected = null;
+        $("#draft").value = "";
+      }
+      if (route !== tab) return renderTabs();
+      choose();
+      const remaining = [...tabs.values()];
+      const neighbor = remaining[index] ?? remaining.at(-1);
+      if (neighbor) jump(neighbor, true);
     };
     row.append(select, remove);
     list.append(row);
@@ -197,7 +205,7 @@ function revealActiveTab() {
     tabs.scrollLeft -= outer.left - inner.left + 2;
 }
 new ResizeObserver(revealActiveTab).observe($("#tabs"));
-async function jump(tab) {
+async function jump(tab, automatic = false) {
   switching?.abort();
   if (route === tab) return restore();
   const controller = (switching = new AbortController());
@@ -209,10 +217,15 @@ async function jump(tab) {
     });
     if (response.status === 401) return location.replace("/");
     if (!response.ok) throw Error();
+    if (
+      tabsKey &&
+      tabStorage(response.headers.get("X-KiteDock-User")) !== tabsKey
+    )
+      return location.reload();
     const host = (await response.json()).find((d) => d.id === tab.host);
     if (controller.signal.aborted) return;
     const app = host?.apps.find((a) => a.id === tab.app);
-    if (!app?.online || app.busy)
+    if (!app?.online || app.busy || !app.channels.includes(tab.mode))
       return openPicker(
         route,
         app?.busy
@@ -223,7 +236,7 @@ async function jump(tab) {
     save("mirror.host", tab.host);
     save("mirror.app." + tab.host, tab.app);
     if (app.channels.length > 1) save("mirror.mode", tab.mode);
-    launch({ ...tab, deviceName: host.label });
+    launch({ ...tab, deviceName: host.label }, automatic);
   } catch {
     if (!controller.signal.aborted)
       openPicker(route, "暂时无法确认设备状态，请刷新重试。", tab);
@@ -232,7 +245,7 @@ async function jump(tab) {
   }
 }
 function restore() {
-  if (live && !reading && form.hidden) keys.focus({ preventScroll: true });
+  if (live && form.hidden) keys.focus({ preventScroll: true });
 }
 function choose(message = "") {
   if (!message) lastStyle = null;
@@ -245,14 +258,14 @@ function choose(message = "") {
   setFolded(false);
   openPicker(null, message);
 }
-function launch(next) {
+function launch(next, automatic = false) {
   closePicker();
   switching?.abort();
   route = next;
   tabs.set(tabId(next), next);
+  rememberTabs();
   mode = route.mode;
   document.body.classList.remove("choosing");
-  $("#selectText").hidden = mode !== "dom";
   renderTabs();
   $("#switch").title = route.deviceName + " · " + route.appName + " · 切换连接";
   $("#stream").textContent = route.streamName;
@@ -261,7 +274,7 @@ function launch(next) {
     mode === "dom" ? "M3 9h18M9 9v11" : "m10 9 5 3-5 3Z",
   );
   setFolded(saved(toolbarKey, "open") === "folded");
-  connect();
+  connect(0, automatic);
 }
 $("#add").onclick = $("#switch").onclick = () => {
   switching?.abort();
@@ -288,7 +301,6 @@ function send(message) {
     !document.hidden &&
     !pausedAt &&
     !awaiting &&
-    !reading &&
     live &&
     socket?.readyState === WebSocket.OPEN
   )
@@ -297,12 +309,13 @@ function send(message) {
 function fit() {
   if (!width || !height || document.body.classList.contains("choosing")) return;
   const pad = parseFloat(getComputedStyle(view).padding) * 2;
-  const scale = actual
-    ? 1
-    : Math.min(
-        (view.clientWidth - pad) / width,
-        (view.clientHeight - pad) / height,
-      );
+  const scale =
+    actual && !board.enabled
+      ? 1
+      : Math.min(
+          (view.clientWidth - pad) / width,
+          (view.clientHeight - pad) / height,
+        );
   surface.style.width = Math.round(width * scale) + "px";
   surface.style.height = Math.round(height * scale) + "px";
   frame.style.width = width + "px";
@@ -321,8 +334,8 @@ function setFolded(folded) {
     $(id).setAttribute("aria-expanded", !folded);
   if (folded) {
     accountMenu.hidePopover();
+    clipPanel.hidePopover();
     tools.hidePopover();
-    if (reading) selectText(false);
     form.hidden = true;
     $("#keyboard").setAttribute("aria-pressed", "false");
   }
@@ -352,7 +365,7 @@ function labelZoom() {
     "aria-label",
     "远端缩放 " + remoteZoom + "%，点击还原",
   );
-  const locked = !canZoom || !live || !!zoomTimer || reading || !!awaiting;
+  const locked = !canZoom || !live || !!zoomTimer || !!awaiting;
   $("#smaller").disabled = locked || remoteZoom === steps[0];
   $("#larger").disabled = locked || remoteZoom === steps.at(-1);
   $("#normal").disabled = locked || remoteZoom === 100;
@@ -361,11 +374,9 @@ function labelZoom() {
       ? applications.get(route?.app)?.native
         ? "此应用仅支持本地显示缩放"
         : "升级桌面客户端后可用"
-      : reading
-        ? "请先退出文字选择模式"
-        : "";
-  $("#fit").setAttribute("aria-pressed", !actual);
-  $("#original").setAttribute("aria-pressed", actual);
+      : "";
+  $("#fit").setAttribute("aria-pressed", !actual && !board.enabled);
+  $("#original").setAttribute("aria-pressed", actual && !board.enabled);
 }
 function placeTools() {
   const rect = $("#zoom").getBoundingClientRect();
@@ -387,7 +398,7 @@ window.addEventListener("resize", () => {
   if (tools.matches(":popover-open")) placeTools();
 });
 function changeZoom(step) {
-  if (!canZoom || zoomTimer || !live || reading || pausedAt || awaiting) return;
+  if (!canZoom || zoomTimer || !live || pausedAt || awaiting) return;
   const percent = step ? steps[steps.indexOf(remoteZoom) + step] : 100;
   if (!percent || percent === remoteZoom) return;
   send({ type: "zoom", percent });
@@ -403,6 +414,7 @@ $("#larger").onclick = () => changeZoom(1);
 $("#normal").onclick = () => changeZoom(0);
 for (const id of ["fit", "original"])
   $("#" + id).onclick = () => {
+    board.close();
     actual = id === "original";
     fit();
     labelZoom();
@@ -434,8 +446,8 @@ function status(name, title = "", description = "", spin = false) {
   $("#switch").disabled = !live;
   $("#add").disabled = !live;
   $("#pause").disabled = !live;
-  $("#selectText").disabled = !live;
-  $("#keyboard").disabled = !live || reading;
+  $("#keyboard").disabled = !live;
+  $("#board").disabled = $("#clipboard").disabled = !live;
   surface.hidden = !live;
   canvas.hidden = !live || mode !== "frames";
   frame.hidden = !live || mode !== "dom";
@@ -445,6 +457,9 @@ function status(name, title = "", description = "", spin = false) {
   }
   if (!live) {
     tools.hidePopover();
+    clipPanel.hidePopover();
+    canClipboard = editorFocused = false;
+    if (board.enabled) board.close();
     clearTimeout(zoomTimer);
     zoomTimer = null;
     canZoom = false;
@@ -453,7 +468,6 @@ function status(name, title = "", description = "", spin = false) {
     keyboard.reset();
     form.hidden = true;
     $("#keyboard").setAttribute("aria-pressed", "false");
-    selectText(false);
     keys.blur();
     display.clear();
     mirror?.clear();
@@ -465,6 +479,8 @@ function suspend() {
   if (!socket || pausedAt) return;
   meter.stop();
   tools.hidePopover();
+  clipPanel.hidePopover();
+  board.cancel();
   mirror?.resetPointer();
   refocus = document.activeElement === keys;
   keyboard.reset();
@@ -653,6 +669,7 @@ function connect(attempt = 0, recovering = false) {
         );
         return;
       }
+      if (packet.type === "clipboard") return showClip(packet);
       if (packet.type === "quality") {
         if (
           $("#quality").hidden &&
@@ -710,12 +727,17 @@ function connect(attempt = 0, recovering = false) {
             );
             mirror?.clear();
             canPause = packet.canPause === true;
+            canClipboard = packet.canClipboard === true;
             canZoom = packet.canZoom === true;
             mirror = mirrorDOM(frame);
             canConfirmTouch = packet.canConfirmTouch === true;
             ws.send('{"type":"images","version":1,"previews":1}');
           }
           mirror.apply(packet);
+          if (packet.focused !== undefined) {
+            editorFocused = !!mirror.focusedEditor(packet.focused);
+            if (clipPanel.matches(":popover-open")) clipHint();
+          }
           if (packet.touchId && keyboard.isTouch())
             keyboard.confirmTouch(
               packet.touchId,
@@ -726,9 +748,9 @@ function connect(attempt = 0, recovering = false) {
             clearTimeout(deadline);
             awaiting = 0;
             document.body.classList.remove("syncing");
-            $("#state").textContent = reading ? "仅选文字" : "实时";
+            $("#state").textContent = "实时";
             meter.start(ws);
-            if (refocus && !reading && !$("#routes").open)
+            if (refocus && !$("#routes").open)
               keys.focus({ preventScroll: true });
           }
           positionKeys();
@@ -741,6 +763,7 @@ function connect(attempt = 0, recovering = false) {
       if (packet.width && packet.height) {
         meta = packet;
         canZoom = !!meta.seq && meta.canZoom !== false;
+        canClipboard = meta.canClipboard === true;
       }
       return;
     }
@@ -832,7 +855,6 @@ function connect(attempt = 0, recovering = false) {
 }
 $("#again").onclick = () => connect();
 $("#retry").onclick = $("#pause").onclick = () => {
-  if (route) tabs.delete(tabId(route));
   choose();
 };
 document.addEventListener("fullscreenchange", () => {
@@ -860,6 +882,111 @@ const mods = (e) =>
 let canConfirmTouch = false,
   nextTap = 0;
 const keyboard = bindKeyboard(keys, send, mods);
+const board = bindBoard(
+  view,
+  surface,
+  () => {
+    if (gesture?.touch) gesture = null;
+    mirror?.resetPointer();
+  },
+  (toggled) => {
+    if (toggled) fit();
+    positionKeys();
+  },
+);
+const clipPanel = $("#clipPanel");
+let canClipboard = false,
+  editorFocused = false,
+  clipId = 0,
+  clipTimer;
+function clipHint() {
+  const unfocused = mode === "dom" && !editorFocused;
+  $("#remotePaste").disabled = !canClipboard || unfocused;
+  $("#clipHint").textContent = !canClipboard
+    ? "请升级 Mac 上的 KiteDock 客户端后重试。"
+    : unfocused
+      ? "未检测到远端输入框。请先点选输入框，或查看最新文本后插入草稿。"
+      : editorFocused
+        ? "将粘贴到当前远端输入框。查看文本会读取这台 Mac 的系统剪贴板。"
+        : "先点击远端输入框再粘贴，或查看这台 Mac 的剪贴板文本后插入草稿。";
+}
+function placeClip() {
+  const rect = $("#clipboard").getBoundingClientRect();
+  clipPanel.style.top = rect.bottom + 7 + "px";
+  clipPanel.style.right =
+    Math.max(8, Math.min(innerWidth - 318, innerWidth - rect.right - 20)) +
+    "px";
+  clipPanel.style.maxHeight =
+    Math.max(80, innerHeight - rect.bottom - 16) + "px";
+}
+clipPanel.addEventListener("beforetoggle", (e) => {
+  const open = e.newState === "open";
+  $("#clipboard").setAttribute("aria-expanded", open);
+  clearTimeout(clipTimer);
+  clipId++;
+  $("#clipText").hidden = $("#clipDraft").disabled = true;
+  $("#clipText").textContent = "";
+  if (!open) return;
+  placeClip();
+  $("#clipHost").textContent = route.deviceName;
+  $("#readClip").textContent = "查看最新文本";
+  $("#readClip").disabled = $("#remoteCopy").disabled = !canClipboard;
+  clipHint();
+});
+window.addEventListener("resize", () => {
+  if (clipPanel.matches(":popover-open")) placeClip();
+});
+$("#readClip").onclick = () => {
+  const id = ++clipId;
+  $("#readClip").disabled = $("#clipDraft").disabled = true;
+  $("#clipText").hidden = false;
+  $("#clipText").textContent = "正在读取…";
+  send({ type: "clipboard", id });
+  clipTimer = setTimeout(() => showClip({ id, error: "failed" }), 6500);
+};
+function showClip({ id, text, error }) {
+  if (clipId !== id || !clipPanel.matches(":popover-open")) return;
+  clipId++;
+  clearTimeout(clipTimer);
+  $("#readClip").disabled = false;
+  $("#readClip").textContent = "刷新文本";
+  clipHint();
+  $("#clipDraft").disabled = !!error || !text;
+  $("#clipText").textContent =
+    error === "large"
+      ? "文本过长，请直接粘贴到远端。"
+      : error
+        ? "读取失败，请检查 Mac 剪贴板访问权限。"
+        : text || "剪贴板中没有可预览的文本。";
+}
+$("#clipDraft").onclick = () => {
+  const draft = $("#draft"),
+    value = $("#clipText").textContent;
+  if (
+    draft.value.length +
+      value.length -
+      (draft.selectionEnd - draft.selectionStart) >
+    draft.maxLength
+  ) {
+    $("#clipHint").textContent = "超出草稿长度限制，未插入文本。";
+    return;
+  }
+  draft.setRangeText(value, draft.selectionStart, draft.selectionEnd, "end");
+  clipPanel.hidePopover();
+  form.hidden = false;
+  $("#keyboard").setAttribute("aria-pressed", "true");
+  draft.focus();
+};
+for (const [selector, code] of [
+  ["#remoteCopy", "KeyC"],
+  ["#remotePaste", "KeyV"],
+]) {
+  $(selector).onclick = () => {
+    keyboard.edit(code);
+    clipPanel.hidePopover();
+    restore();
+  };
+}
 function positionKeys(x, y) {
   if (keyboard.isComposing()) return;
   if (x == null) {
@@ -885,13 +1012,12 @@ function point(e) {
 }
 function mouse(type, e, button = "none", buttons = 0, clickCount = 0, touchId) {
   const location = point(e);
-  if (type === "mouseMoved" && !reading && !pausedAt && !awaiting)
-    mirror?.hover(location);
+  if (type === "mouseMoved" && !pausedAt && !awaiting) mirror?.hover(location);
   send({ type, ...location, button, buttons, clickCount, touchId });
 }
 surface.oncontextmenu = (e) => e.preventDefault();
 surface.onpointerdown = (e) => {
-  if (!e.isPrimary || !live || reading || pausedAt || awaiting) return;
+  if (!e.isPrimary || !live || pausedAt || awaiting) return;
   e.preventDefault();
   surface.setPointerCapture(e.pointerId);
   const touch = e.pointerType === "touch";
@@ -926,7 +1052,7 @@ surface.onpointermove = (e) => {
     dy = gesture.y - e.clientY;
   if (!gesture.drag && Math.hypot(dx, dy) < 5) return;
   gesture.drag = true;
-  if (actual) view.scrollBy(dx, dy);
+  if (actual && !board.enabled) view.scrollBy(dx, dy);
   else
     wheel(
       e,
@@ -944,7 +1070,7 @@ surface.onpointerup = surface.onpointercancel = (e) => {
   let editor, tap;
   if (touch) {
     if (mode === "frames") positionKeys(e.clientX, e.clientY);
-    else if (form.hidden && live && !reading && !pausedAt && !awaiting) {
+    else if (form.hidden && live && !pausedAt && !awaiting) {
       editor = mirror?.editor(point(e));
       if (!editor || keyboard.isComposing()) keys.blur();
       if (editor && canConfirmTouch) tap = ++nextTap;
@@ -962,12 +1088,12 @@ surface.onpointerup = surface.onpointercancel = (e) => {
 };
 function wheel(e, deltaX, deltaY) {
   const location = point(e);
-  if (live && !reading && !pausedAt && !awaiting && !$("#routes").open)
+  if (live && !pausedAt && !awaiting && !$("#routes").open)
     mirror?.scroll(location, deltaX, deltaY, roundTrip);
   send({ type: "mouseWheel", ...location, deltaX, deltaY });
 }
 surface.onwheel = (e) => {
-  if (actual && e.altKey) return;
+  if (actual && !board.enabled && e.altKey) return;
   e.preventDefault();
   const unit =
     e.deltaMode === 1
@@ -985,7 +1111,7 @@ $("#draft").oncompositionstart = () => (draftComposing = true);
 $("#draft").oncompositionend = () => (draftComposing = false);
 form.onsubmit = (e) => {
   e.preventDefault();
-  if (!live || reading || awaiting || pausedAt) return;
+  if (!live || awaiting || pausedAt) return;
   if (
     draftComposing ||
     document.hidden ||

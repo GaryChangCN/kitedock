@@ -121,7 +121,14 @@ final class Window {
                 "Home":115, "End":119, "PageUp":116, "PageDown":121,
                 "ArrowLeft":123, "ArrowRight":124, "ArrowDown":125, "ArrowUp":126
             ]
-            guard let name = e["key"] as? String, let code = keys[name] else { return }
+            let code: CGKeyCode
+            if mods == 4, let shortcut = e["code"] as? String,
+               shortcut == "KeyC" || shortcut == "KeyV" {
+                code = shortcut == "KeyC" ? 8 : 9
+                flags.insert(.maskCommand)
+            } else if let name = e["key"] as? String, let special = keys[name] {
+                code = special
+            } else { return }
             let key = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: type == "keyDown")
             key?.flags = flags
             key?.postToPid(pid)
