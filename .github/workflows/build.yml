@@ -22,6 +22,21 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: bash deploy/test.sh
+      - name: Exercise LAN Compose without OAuth
+        env:
+          LAN_IP: 127.0.0.1
+          LAN_PORT: 18080
+          KITEDOCK_LAN_PASSWORD: test-only-lan-password
+        run: |
+          compose=(docker compose -f compose.lan.yaml)
+          trap '"${compose[@]}" down -v' EXIT
+          "${compose[@]}" up --build -d
+          origin="http://$LAN_IP:$LAN_PORT"
+          curl -fsS --retry 8 --retry-all-errors "$origin/" | grep -q /auth/lan
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$origin/api/devices")" = 401
+          curl -fsS -c "$RUNNER_TEMP/lan-cookie" -H "Origin: $origin" \
+            --data-urlencode "password=$KITEDOCK_LAN_PASSWORD" "$origin/auth/lan"
+          curl -fsS -b "$RUNNER_TEMP/lan-cookie" "$origin/api/devices" | grep -Fx '[]'
       - name: Pack and smoke test the CLI
         run: |
           npm pack --ignore-scripts

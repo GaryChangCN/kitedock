@@ -1,6 +1,9 @@
 // A long-running mirror otherwise uses only WebSockets, which cannot renew
 // the browser cookie. Never keep a session alive with an idle timer.
-if (location.protocol === "https:") {
+if (
+  location.protocol === "https:" ||
+  document.documentElement.dataset.auth === "lan"
+) {
   let next = 0;
   async function active(event) {
     if (!event.isTrusted || document.hidden || Date.now() < next) return;

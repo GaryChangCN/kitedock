@@ -1802,20 +1802,20 @@ body:not(.choosing) .personal {
   overflow-wrap: anywhere;
   user-select: all;
 }
-#invite {
+.signin .access {
   display: grid;
   border: none;
   padding: 0;
   margin-top: 22px;
   gap: 18px;
 }
-#invite label {
+.signin .access label {
   display: grid;
   gap: 7px;
   color: var(--secondary);
   font-weight: 500;
 }
-#invite input {
+.signin .access input {
   width: 100%;
   min-width: 0;
   padding: 12px;
@@ -1826,10 +1826,10 @@ body:not(.choosing) .personal {
   background: var(--bar);
   color: var(--ink);
 }
-#invite input:focus {
+.signin .access input:focus {
   outline: 2px solid var(--ring);
 }
-#invite button {
+.signin .access button {
   min-height: 44px;
   font-size: 14px;
 }

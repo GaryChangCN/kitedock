@@ -1,11 +1,11 @@
 import { microsoft, identifyMicrosoft, uuid, scope } from "./microsoft.js";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { lanSettings } from "./lan.js";
 
 export const random = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
   createHash("sha256").update(value).digest("base64url");
-const sessionName = "__Host-kd_session";
 const sessionSeconds = 30 * 24 * 60 * 60;
 const sessionLifetime = sessionSeconds * 1000;
 const renewalInterval = 5 * 60 * 1000;
@@ -43,6 +43,9 @@ function read(req, name) {
 }
 
 export function settings(env) {
+  if (env.KITEDOCK_AUTH === "lan") return lanSettings(env);
+  if (env.KITEDOCK_AUTH && env.KITEDOCK_AUTH !== "microsoft")
+    throw Error("KITEDOCK_AUTH must be microsoft or lan");
   const origin = env.PUBLIC_ORIGIN;
   if (
     !origin ||
@@ -109,11 +112,27 @@ export function settings(env) {
 }
 
 export function auth(config, identify = identifyMicrosoft) {
+  const secure = config.origin.startsWith("https:");
+  const sessionName = !secure
+    ? "kd_lan_" + (new URL(config.origin).port || "80")
+    : config.lan
+      ? "__Host-kd_lan"
+      : "__Host-kd_session";
+  const sessionCookie = (value, seconds) =>
+    config.lan
+      ? sessionName +
+        "=" +
+        value +
+        (secure ? "; Secure" : "") +
+        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
+        seconds
+      : cookie(sessionName, value, seconds);
   const states = new Map(),
     sockets = new Map();
   // Only completed logins survive a restart. Neither the bearer cookie nor
   // Microsoft's tokens, state, nonce or PKCE verifier belong on disk.
-  const db = new DatabaseSync(config.database);
+  // Restarting a LAN relay (including a password change) ends all browser sessions.
+  const db = new DatabaseSync(config.lan ? ":memory:" : config.database);
   db.exec(`PRAGMA busy_timeout=3000;
     CREATE TABLE IF NOT EXISTS web_sessions(
       key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL,
@@ -176,7 +195,7 @@ export function auth(config, identify = identifyMicrosoft) {
       if (!extend.run(now + sessionLifetime, scopeId, key, now).changes) return;
       renewResponse.setHeader(
         "Set-Cookie",
-        cookie(sessionName, read(req, sessionName), sessionSeconds),
+        sessionCookie(read(req, sessionName), sessionSeconds),
       );
     }
     const { owner, name, username } = row;
@@ -187,6 +206,21 @@ export function auth(config, identify = identifyMicrosoft) {
       login: owner,
       profile: { name, username },
     };
+  }
+  function issue(req, owner, profile) {
+    revoke(sessionKey(req));
+    const id = random();
+    const valid = sweep();
+    if (valid.size >= 128) revoke(valid.values().next().value);
+    insert.run(
+      digest(id),
+      scopeId,
+      owner,
+      profile.name || "",
+      profile.username || "",
+      Date.now() + sessionLifetime,
+    );
+    return sessionCookie(id, sessionSeconds);
   }
   async function handle(req, res, path) {
     const deny = () => res.writeHead(403).end("Access denied");
@@ -199,9 +233,10 @@ export function auth(config, identify = identifyMicrosoft) {
     if (req.method === "POST" && path === "/auth/logout") {
       if (req.headers.origin !== config.origin) return deny();
       revoke(sessionKey(req));
-      res.setHeader("Set-Cookie", cookie(sessionName, "", 0));
+      res.setHeader("Set-Cookie", sessionCookie("", 0));
       return res.writeHead(204).end();
     }
+    if (config.lan) return deny();
     let invite;
     if (path === "/auth/invite" && req.method === "POST") {
       if (
@@ -324,25 +359,14 @@ export function auth(config, identify = identifyMicrosoft) {
         "该 Microsoft 账号尚未获准。请使用邀请码绑定，或将下方对象 ID 提供给管理员。",
         owner,
       );
-    revoke(sessionKey(req));
-    const id = random();
-    const valid = sweep();
-    if (valid.size >= 128) revoke(valid.values().next().value);
-    insert.run(
-      digest(id),
-      scopeId,
-      owner,
-      profile.name || "",
-      profile.username || "",
-      Date.now() + sessionLifetime,
-    );
     return redirect("/", [
       cookie(stateName(state), "", 0),
-      cookie(sessionName, id, sessionSeconds),
+      issue(req, owner, profile),
     ]);
   }
   return {
     handle,
+    issue,
     sweep,
     session,
     close: () => db.close(),

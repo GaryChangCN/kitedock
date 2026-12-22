@@ -11,6 +11,7 @@ const viewer = [
   "editing.js",
   "picker.js",
   "setup.js",
+  "network.js",
   "apps.js",
   "latency.js",
   "style.css",

@@ -35,6 +35,7 @@ async function pair(v) {
 const help = {
   device: `Device pairing
   kitedock device login <server> [--name "Office Mac"] [--no-open]
+  LAN example: kitedock device login http://192.168.1.20:8080
   kitedock device rename "Home Mac"
   kitedock device status          Show the saved pairing
   kitedock device logout          Revoke the device and forget pairing
@@ -42,6 +43,10 @@ const help = {
 
 To switch servers, stop sharing and log in to the new domain.
 Confirm the switch in a terminal. The old server keeps its device record.`,
+  relay: `LAN relay
+  kitedock relay lan [private-ip]  Start a password-protected LAN relay
+  LAN_PORT defaults to 8080. Set KITEDOCK_LAN_PASSWORD or use the generated password.
+  HTTP is unencrypted. Use only on a trusted private network.`,
   control: `Remote control
   kitedock control <app> [app ...] [--name "Home Mac"]
   kitedock control codex dsh      Share two apps together
@@ -54,7 +59,7 @@ ${[...applications].map(([id, app]) => "  kitedock control " + id.padEnd(15) + a
 Save your work first. Codex and DeepSeek Harness start automatically on macOS.
 If local debugging is off, KiteDock quits and restarts the selected app.
 Run in the foreground. Ctrl+C stops sharing without removing the device.
-Only share apps you own via a trusted HTTPS relay.`,
+Use HTTPS outside a trusted private LAN. LAN HTTP is unencrypted.`,
   update: `CLI updates
   kitedock update                 Install the latest stable CLI globally via npm
   kitedock update --check         Check without installing`,
@@ -69,6 +74,8 @@ function usage(group) {
 ${help.device}
 
 ${help.control}
+
+${help.relay}
 
 ${help.update}
 
@@ -102,6 +109,21 @@ async function main() {
   const group = command;
   if (v.help || (!interactive && process.argv.length === 2))
     return usage(group);
+  if (command === "relay") {
+    if (!args.length && !Object.keys(v).length) return usage(group);
+    if (args[0] !== "lan" || args.length > 2 || Object.keys(v).length) {
+      process.exitCode = 1;
+      return usage(group);
+    }
+    try {
+      const { startLAN } = await import("../relay/start-lan.js");
+      startLAN(args[1]);
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (command === "update") {
     if (args.length || Object.keys(v).some((key) => key !== "check")) {
       process.exitCode = 1;
@@ -254,7 +276,7 @@ async function main() {
       if (process.exitCode) return;
       d = credentials();
     }
-    if (d.provider !== "microsoft") {
+    if (d.provider !== "microsoft" && d.provider !== "lan") {
       console.error(
         "This pairing predates Microsoft sign-in. Run kitedock device logout and pair again.",
       );
@@ -325,9 +347,9 @@ async function main() {
     return;
   }
   console.log("Sharing " + d.label + " via " + d.server);
-  stopUpdates = watchUpdates(version);
+  if (d.provider !== "lan") stopUpdates = watchUpdates(version);
   stopSharing = start({
-    url: "wss://" + new URL(d.server).host,
+    url: d.server.replace(/^http/, "ws"),
     id: d.id,
     key: d.key,
     apps,
@@ -343,7 +365,7 @@ main().catch((error) => {
     return;
   }
   console.error(
-    "Check kitedock --help, your HTTPS server and ~/.kitedock/device.json. Run kitedock device login first.",
+    "Check kitedock --help, your server and ~/.kitedock/device.json. Run kitedock device login first.",
   );
   process.exitCode = 1;
 });

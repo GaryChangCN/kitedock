@@ -8,6 +8,7 @@ import {
   progressProtocol,
   snapshotProtocol,
 } from "./forward.js";
+import { lanWeb, localPeer } from "./lan.js";
 import { assets } from "./assets.js";
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -31,9 +32,14 @@ function device(req, config, paired) {
 }
 export function relay(env = process.env, identify, provider) {
   const config = settings(env);
-  config.invites = invitations(config.database, config.tenant);
+  if (!config.lan) config.invites = invitations(config.database, config.tenant);
   const login = auth(config, identify),
     paired = pairing(config, provider);
+  const lan = config.lan ? lanWeb(config, login, paired) : null;
+  const secure = config.origin.startsWith("https:");
+  const permitted = (req) =>
+    req.headers.host === config.host &&
+    (!lan || localPeer(req.socket.remoteAddress));
   const mayView = (session, id) =>
     config.access.get(id)?.has(session.owner) === true ||
     paired.canView(session, id);
@@ -41,22 +47,32 @@ export function relay(env = process.env, identify, provider) {
     streams = new Map(),
     current = new Map();
   const server = http.createServer((req, res) => {
+    const path = req.url.split("?")[0];
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.setHeader("Strict-Transport-Security", "max-age=31536000");
+    if (secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader(
       "Content-Security-Policy",
-      req.url === "/frame.html"
+      path === "/frame.html"
         ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
-        : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' wss://" +
+        : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' " +
+            (secure ? "wss://" : "ws://") +
             config.host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
-    if (req.headers.host !== config.host || !/^\/(?!\/)/.test(req.url))
+    if (!permitted(req) || !/^\/(?!\/)/.test(req.url))
       return res.writeHead(403).end();
-    const path = req.url.split("?")[0];
+    if (
+      lan &&
+      (path === "/pair" ||
+        path === "/auth/lan" ||
+        (path === "/" && req.method === "GET" && !login.session(req)))
+    )
+      return lan(req, res, path).catch(() => res.writeHead(500).end());
+    if (lan && ["/invite", "/invite.html", "/login.html"].includes(path))
+      return res.writeHead(404).end();
     if (path.startsWith("/auth/"))
       return login.handle(req, res, path).catch(() => res.writeHead(500).end());
     if (path === "/invite" && req.method === "GET") {
@@ -123,7 +139,7 @@ export function relay(env = process.env, identify, provider) {
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
-          "X-Mirror-Auth": "microsoft",
+          "X-Mirror-Auth": lan ? "lan" : "microsoft",
           "X-KiteDock-User": session.login,
         })
         .end(JSON.stringify(list));
@@ -134,7 +150,11 @@ export function relay(env = process.env, identify, provider) {
     if (!file) return res.writeHead(404).end();
     res
       .writeHead(200, { "Content-Type": file[1] + "; charset=utf-8" })
-      .end(file[0]);
+      .end(
+        lan && file[1] === "text/html" && path !== "/frame.html"
+          ? file[0].toString().replace("<html ", '<html data-auth="lan" ')
+          : file[0],
+      );
   });
   function unpair(id, account) {
     if (!paired.revoke(id, account)) return false;
@@ -179,7 +199,8 @@ export function relay(env = process.env, identify, provider) {
     )
       return send(403);
     if (path === "/api/cli/begin") {
-      const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress;
+      const ip =
+        (!lan && req.headers["cf-connecting-ip"]) || req.socket.remoteAddress;
       return send(...(await paired.begin(ip, readLabel(req.headers))));
     }
     if (path === "/api/cli/poll") {
@@ -313,7 +334,7 @@ export function relay(env = process.env, identify, provider) {
     socket.on("error", () => socket.destroy());
     const deny = () =>
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-    if (req.headers.host !== config.host) return deny();
+    if (!permitted(req)) return deny();
     function accept(wss, fn) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.alive = true;
@@ -394,7 +415,7 @@ export function relay(env = process.env, identify, provider) {
     clearInterval(heartbeat);
     login.close();
     paired.close();
-    config.invites.close();
+    config.invites?.close();
   });
   return server;
 }

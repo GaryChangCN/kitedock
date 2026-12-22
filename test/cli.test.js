@@ -217,3 +217,18 @@ test("control accepts several apps and stops the share without unpairing", async
   assert.deepEqual(await Promise.all(exits), [[0, null]]);
   assert.equal(readFileSync(file, "utf8"), saved);
 });
+
+test("LAN relay help and invalid network options never touch an existing pairing", (t) => {
+  const { run, file } = fixture(t);
+  const saved = readFileSync(file, "utf8");
+  const invoke = (...args) => run("offline", "cli.js", "relay", ...args);
+  assert.match(invoke("--help").stdout, /relay lan/);
+  for (const args of [
+    ["unknown"],
+    ["lan", "0.0.0.0"],
+    ["lan", "example.org"],
+    ["lan", "8.8.8.8"],
+  ])
+    assert.equal(invoke(...args).status, 1);
+  assert.equal(readFileSync(file, "utf8"), saved);
+});

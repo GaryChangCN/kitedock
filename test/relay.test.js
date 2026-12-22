@@ -1383,6 +1383,8 @@ test("hiding offline devices preserves credentials and restores only on authenti
   assert.equal((await managed()).hidden, undefined);
   agent.close();
   await once(agent, "close");
+  // The client can see its close event before the server processes the FIN.
+  for (let i = 0; i < 50 && (await managed()).online; i++) await wait(10);
   assert.equal((await devices())[0].offline, true);
   await request(hide, a, "POST");
   assert.equal((await request("/api/revoke/" + d.id, a, "POST")).status, 200);

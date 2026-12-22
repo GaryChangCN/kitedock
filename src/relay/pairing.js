@@ -1,6 +1,6 @@
 import { validLabel } from "../shared/label.js";
 import { DatabaseSync } from "node:sqlite";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { digest, random, granted } from "./auth.js";
 
 import { deviceProvider } from "./microsoft.js";
@@ -55,6 +55,23 @@ export function pairing(config, provider = deviceProvider) {
       return [429, { error: "rate_limit" }];
     limit.count++;
     limits.set(ip, limit);
+    if (config.lan) {
+      const handle = random();
+      let code;
+      do {
+        code = String(randomInt(100000000)).padStart(8, "0");
+      } while ([...pending.values()].some((row) => row.code === code));
+      pending.set(digest(handle), {
+        label,
+        code,
+        expires: provider.now() + 300000,
+        approved: false,
+      });
+      return [
+        200,
+        { provider: "lan", code, handle, expires: 300, interval: 2 },
+      ];
+    }
     inFlight++;
     try {
       const response = await provider.begin(config);
@@ -88,11 +105,27 @@ export function pairing(config, provider = deviceProvider) {
       inFlight--;
     }
   }
+  function approve(code) {
+    if (!config.lan || !/^[0-9]{8}$/.test(code)) return false;
+    sweep();
+    for (const row of pending.values()) {
+      if (row.code === code && !row.approved) {
+        row.approved = true;
+        return true;
+      }
+    }
+    return false;
+  }
   async function poll(handle) {
     const key = digest(handle);
     const row = pending.get(key);
     if (!row || row.expires <= provider.now())
       return [410, { error: "expired" }];
+    if (config.lan) {
+      if (!row.approved) return [202, { interval: 2 }];
+      pending.delete(key);
+      return register(row.label, "lan");
+    }
     if (row.busy || row.next > provider.now())
       return [202, { interval: row.interval }];
     row.busy = true;
@@ -112,22 +145,25 @@ export function pairing(config, provider = deviceProvider) {
       const owner = config.identity(profile);
       if (!owner || !granted(config, owner) || row.expires <= provider.now())
         return [403, { error: "denied" }];
-      const account = config.account(owner);
-      if (
-        db
-          .prepare("SELECT 1 FROM devices WHERE account=? AND label=?")
-          .get(account, row.label)
-      )
-        return [409, { error: "label_taken" }];
-      const id = "kd_" + randomBytes(16).toString("hex"),
-        token = random();
-      if (config.keys.has(id)) throw Error();
-      insert.run(id, row.label, account, owner, digest(token));
-      return [200, { id, key: token, login: owner, label: row.label }];
+      return register(row.label, owner);
     } finally {
       row.busy = false;
       row.next = provider.now() + row.interval * 1000;
     }
+  }
+  function register(label, owner) {
+    const account = config.account(owner);
+    if (
+      db
+        .prepare("SELECT 1 FROM devices WHERE account=? AND label=?")
+        .get(account, label)
+    )
+      return [409, { error: "label_taken" }];
+    const id = "kd_" + randomBytes(16).toString("hex"),
+      token = random();
+    if (config.keys.has(id)) throw Error();
+    insert.run(id, label, account, owner, digest(token));
+    return [200, { id, key: token, login: owner, label }];
   }
   function get(id) {
     if (typeof id !== "string" || !/^kd_[a-f0-9]{32}$/.test(id)) return;
@@ -137,6 +173,7 @@ export function pairing(config, provider = deviceProvider) {
   }
   return {
     begin,
+    approve,
     poll,
     get,
     sweep,

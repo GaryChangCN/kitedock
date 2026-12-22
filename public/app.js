@@ -60,8 +60,16 @@ const profileButton = $("#profile"),
   accountMenu = $("#accountMenu");
 // One stylesheet for the current account and desktop, in this page only.
 let profileKey, profileRequest, lastStyle;
+const lan = document.documentElement.dataset.auth === "lan";
+if (lan) {
+  $(".provider").textContent =
+    location.protocol === "https:"
+      ? "局域网 · 密码登录"
+      : "局域网 · HTTP 未加密";
+  $("#logout").title = "退出局域网登录";
+}
 function showProfile({ name = "", username = "" } = {}) {
-  const label = name || username || "Microsoft 账号";
+  const label = name || username || (lan ? "局域网用户" : "Microsoft 账号");
   $("#displayName").textContent = label;
   $("#username").textContent = username;
   $("#username").hidden = !username || username === label;
@@ -808,7 +816,13 @@ function disconnect() {
   status("已断开", "已断开画面与输入");
 }
 // A hidden or temporarily offline tab must not take control back from another viewer.
-const viewerId = crypto.randomUUID();
+// randomUUID is unavailable on HTTP LAN origins. The relay accepts a
+// random page identifier for reconnects, separate from the session cookie.
+const viewerId =
+  crypto.randomUUID?.() ??
+  Array.from(crypto.getRandomValues(new Uint8Array(18)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 function connect(attempt = 0, recovering = false) {
   if (!route) return;
   disconnect();

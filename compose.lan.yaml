@@ -1,0 +1,20 @@
+# Separate project, network and data volume from public deployments.
+name: kitedock-lan
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "${LAN_IP:?Set LAN_IP to a private IPv4 address}:${LAN_PORT:-8080}:8080"
+    volumes:
+      - lan-data:/data
+    environment:
+      KITEDOCK_AUTH: lan
+      PUBLIC_ORIGIN: http://${LAN_IP}:${LAN_PORT:-8080}
+      KITEDOCK_LAN_PASSWORD: ${KITEDOCK_LAN_PASSWORD:?Set a unique password of at least 12 characters}
+volumes:
+  lan-data:

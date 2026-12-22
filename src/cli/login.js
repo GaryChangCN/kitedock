@@ -1,3 +1,4 @@
+import { lanOrigin } from "../../public/network.js";
 import { labelHeaders, validLabel } from "../shared/label.js";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -17,13 +18,15 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const directory = join(homedir(), ".kitedock");
 const file = join(directory, "device.json");
-export function origin(input) {
+export function origin(input, allowLAN = false) {
   const url = new URL(input);
   if (
-    url.protocol !== "https:" ||
+    (url.protocol !== "https:" && !(allowLAN && lanOrigin(url.origin))) ||
     ![url.origin, url.origin + "/"].includes(input)
   )
-    throw Error("Invalid HTTPS server");
+    throw Error(
+      "Use HTTPS, or an explicit http://private-IPv4:port LAN address.",
+    );
   return url.origin;
 }
 
@@ -40,7 +43,11 @@ export function credentials() {
   if (process.platform !== "win32" && statSync(file).mode & 0o077)
     throw Error("Unsafe key permissions");
   const d = JSON.parse(readFileSync(file, "utf8"));
-  if (!valid(d) || origin(d.server) !== d.server)
+  if (
+    !valid(d) ||
+    origin(d.server, d.provider === "lan") !== d.server ||
+    (d.provider === "lan" && !lanOrigin(d.server))
+  )
     throw Error("Invalid profile");
   return d;
 }
@@ -81,12 +88,12 @@ export function verificationPage(uri) {
 export async function authorize(server, label, show, sleep = wait) {
   let response = await post(server, "begin", labelHeaders(label));
   let data = await response.json();
-  if (!response.ok)
-    return fail(errors[data.error] || "Cannot start Microsoft login.");
-  if (data.provider !== "microsoft")
-    return fail(
-      "This server does not support Microsoft login. Update KiteDock on the server first.",
-    );
+  if (!response.ok) return fail(errors[data.error] || "Cannot start pairing.");
+  const lan = data.provider === "lan";
+  if (lan && !lanOrigin(server))
+    return fail("LAN pairing requires a private IPv4 address.");
+  if (!lan && data.provider !== "microsoft")
+    return fail("Unsupported login method. Check the KiteDock server version.");
   const { handle, code, expires } = data;
   if (
     !/^[\w-]{43}$/.test(handle) ||
@@ -96,8 +103,13 @@ export async function authorize(server, label, show, sleep = wait) {
   )
     throw Error();
   const deadline = Date.now() + Math.min(expires, 900) * 1000;
-  const interval = Math.max(5, Number(data.interval) || 5) * 1000;
-  show(code, verificationPage(data.verification_uri));
+  const interval = lan ? 2000 : Math.max(5, Number(data.interval) || 5) * 1000;
+  if (lan && !/^\d{8}$/.test(code)) throw Error("Invalid LAN code");
+  show(
+    code,
+    lan ? server + "/pair" : verificationPage(data.verification_uri),
+    lan,
+  );
   while (Date.now() < deadline) {
     await sleep(interval);
     if (Date.now() >= deadline) break;
@@ -134,7 +146,7 @@ export async function authorize(server, label, show, sleep = wait) {
       );
     return {
       server,
-      provider: "microsoft",
+      provider: lan ? "lan" : "microsoft",
       id: data.id,
       label: data.label,
       key: data.key,
@@ -149,7 +161,18 @@ function unchanged(previous) {
 }
 
 export async function login(v, ask) {
-  const server = origin(v.server);
+  let server;
+  try {
+    server = origin(v.server, true);
+  } catch {
+    return fail(
+      "Use HTTPS, or an explicit http://private-IPv4:port LAN address.",
+    );
+  }
+  if (server.startsWith("http://"))
+    console.warn(
+      "LAN HTTP is unencrypted. Only use a trusted private network.",
+    );
   const previous = existsSync(file) ? credentials() : undefined;
   const label =
     v.device ?? previous?.label ?? "desktop-" + randomBytes(3).toString("hex");
@@ -175,7 +198,9 @@ export async function login(v, ask) {
     if (!/^(y|yes)$/i.test(answer))
       return fail("Switch cancelled. Pairing unchanged.");
   }
-  const d = await authorize(server, label, (code, link) => {
+  const d = await authorize(server, label, (code, link, lan) => {
+    if (!lan && server.startsWith("http://"))
+      throw Error("Microsoft login requires HTTPS");
     console.log(
       "Pairing " +
         label +
@@ -185,7 +210,9 @@ export async function login(v, ask) {
         link +
         " and enter " +
         code +
-        "\nConfirm the OAuth app belongs to your trusted server. Never share this code.",
+        (lan
+          ? "\nUse your LAN password in the browser. The code expires in 5 minutes."
+          : "\nConfirm the OAuth app belongs to your trusted server. Never share this code."),
     );
     if (!v["no-open"] && process.platform === "darwin")
       execFile("open", [link], () => {});

@@ -10,7 +10,8 @@
     "test": "node --test",
     "stop": "node stop.js",
     "harness": "open -a \"DeepSeek Harness\" --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
-    "relay": "node relay.js"
+    "relay": "node relay.js",
+    "lan": "node cli.js relay lan"
   },
   "dependencies": {
     "jose": "6.3.1",
@@ -26,12 +27,8 @@
   },
   "files": [
     "cli.js",
-    "src/cli",
-    "src/desktop",
-    "src/shared",
-    "public/images.js",
-    "public/editing.js",
-    "public/apps.js"
+    "src",
+    "public"
   ],
   "publishConfig": {
     "access": "public",
