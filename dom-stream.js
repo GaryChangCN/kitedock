@@ -1,3 +1,4 @@
+import { allowedEdit, shortcut } from "./public/editing.js";
 import { gzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import { createHash } from "node:crypto";
@@ -115,7 +116,8 @@ export function observeDocument(limit) {
   // Moving the insertion point does not normally mutate the DOM.
   let selectionDirty = true,
     touchId = 0;
-  const selectionChanged = () => {
+  const selectionChanged = (event) => {
+    if (event?.type === "focusout") editRevision++;
     selectionDirty = true;
     notify();
   };
@@ -168,6 +170,129 @@ export function observeDocument(limit) {
     ];
   }
 
+  let editRevision = 0,
+    lastSignature,
+    lastValue,
+    edit,
+    editResult;
+  const formField = (el) =>
+    el?.localName === "textarea" ||
+    (el?.localName === "input" &&
+      /^(text|search|tel|url|email|number|password)$/.test(el.type));
+  // Re-check the live document, including a collapsed caret. The revision
+  // must change even when two positions select the same number of characters.
+  function editorState() {
+    const el = document.activeElement;
+    const field = formField(el);
+    const rich = !!el?.isContentEditable;
+    const sensitive = field && el.type === "password";
+    const sel = document.getSelection();
+    const range = !field && sel?.rangeCount ? sel.getRangeAt(0) : null;
+    const id = ids.get(el) ?? 0;
+    const locked =
+      !id ||
+      !!el?.closest?.('[inert],[aria-disabled="true"],[aria-readonly="true"]');
+    const inEditor = (n) =>
+      el.contains(n) &&
+      (n.nodeType === 1 ? n : n.parentElement)?.isContentEditable;
+    const writable =
+      !locked &&
+      (field
+        ? !el.readOnly && !el.matches(":disabled")
+        : rich &&
+          !!range &&
+          !!inEditor(range.startContainer) &&
+          !!inEditor(range.endContainer));
+    const state = {
+      id,
+      kind: field ? el.localName : rich ? "contenteditable" : "document",
+      writable,
+      protected: !!sensitive,
+      selected: 0,
+    };
+    if (field && !sensitive && el.selectionStart !== null) {
+      state.start = el.selectionStart;
+      state.end = el.selectionEnd;
+      state.direction = el.selectionDirection;
+      state.selected = state.end - state.start;
+    } else if (range && !range.collapsed) {
+      state.selected = range.toString().length;
+    }
+    const signature = JSON.stringify([
+      state,
+      range && [
+        ids.get(sel.anchorNode),
+        sel.anchorOffset,
+        ids.get(sel.focusNode),
+        sel.focusOffset,
+      ],
+    ]);
+    const value = field && !sensitive ? el.value : undefined;
+    if (signature !== lastSignature || value !== lastValue) {
+      editRevision++;
+      lastSignature = signature;
+      lastValue = value;
+    }
+    state.revision = editRevision;
+    if (state.start !== undefined) {
+      state.scrollX = el.scrollLeft;
+      state.scrollY = el.scrollTop;
+    }
+    return state;
+  }
+  // Only track events during an explicit request. Never read clipboardData.
+  function editEvent(event) {
+    if (event.type === "input") editRevision++;
+    if (!edit || !event.isTrusted) return;
+    if (event.type === "input" && event.target === edit.target) {
+      edit.changed = true;
+      // Chromium may split a single insertText at line breaks and send
+      // a null data event for each paragraph boundary.
+      if (edit.op === "insert" && event.inputType === "insertText")
+        edit.parts.push(event.data ?? "\n");
+    } else if (event.type === edit.op) edit.dispatched = true;
+  }
+  const editEvents = ["input", "paste", "cut", "copy"];
+  for (const name of editEvents)
+    document.addEventListener(name, editEvent, true);
+  function beginEdit(op, revision, target) {
+    const state = editorState();
+    if (state.revision !== revision || state.id !== target) {
+      if (formField(document.activeElement)) dirty.add(document.activeElement);
+      return null;
+    }
+    edit = { op, target: document.activeElement, state, parts: [] };
+    if (op === "insert" && state.start !== undefined) edit.before = lastValue;
+    return state;
+  }
+  function finishEdit(id, error, text) {
+    const current = edit;
+    edit = null;
+    let status = error || "unconfirmed";
+    if (!error && current) {
+      const { op, changed, dispatched, target, parts } = current;
+      if (op === "insert") {
+        const { before, state } = current;
+        const intact =
+          before === undefined ||
+          target.value ===
+            before.slice(0, state.start) + text + before.slice(state.end);
+        if (
+          changed &&
+          parts.join("") === text &&
+          document.activeElement === target &&
+          intact
+        )
+          status = "inserted";
+      } else if (op === "selectAll") {
+        if (editorState().selected) status = "selected";
+      } else if (changed) status = "changed";
+      else if (dispatched) status = "dispatched";
+    }
+    editResult = { id, status };
+    selectionChanged();
+  }
+
   function insertionPoint() {
     const editor = document.activeElement;
     const sel = document.getSelection();
@@ -217,6 +342,12 @@ export function observeDocument(limit) {
   }
   const observer = new MutationObserver((records) => {
     for (const r of records) {
+      if (
+        document.activeElement?.isContentEditable &&
+        document.activeElement.contains(r.target) &&
+        r.type !== "attributes"
+      )
+        editRevision++;
       dirty.add(r.target);
       // Bound retained references if a busy app is left in the background.
       if (dirty.size > 4096) return close();
@@ -404,6 +535,9 @@ export function observeDocument(limit) {
     document.removeEventListener("scroll", scroll, true);
     document.removeEventListener("input", mark, true);
     document.removeEventListener("change", mark, true);
+    for (const name of editEvents)
+      document.removeEventListener(name, editEvent, true);
+    edit = null;
     for (const event of selectionEvents)
       document.removeEventListener(event, selectionChanged, true);
     for (const event of hoverEvents)
@@ -412,6 +546,8 @@ export function observeDocument(limit) {
   }
   return {
     close,
+    beginEdit,
+    finishEdit,
     takeImage,
     rasterize,
     confirmTouch(id) {
@@ -446,6 +582,14 @@ export function observeDocument(limit) {
           return null;
       }
       resizeSince = undefined;
+      // Scripted .value changes need not emit input/change events.
+      const field = document.activeElement;
+      if (
+        formField(field) &&
+        field.type !== "password" &&
+        field.value !== lastValue
+      )
+        dirty.add(field);
       const geometryChanged =
         first ||
         dirty.size ||
@@ -536,6 +680,11 @@ export function observeDocument(limit) {
       }
       selectionDirty = false;
       packet.selection = selectedRange();
+      packet.editor = editorState();
+      if (editResult) {
+        packet.editResult = editResult;
+        editResult = null;
+      }
       if (hoverDirty || first || dirty.size || scrolled.size)
         packet.hover = hovered();
       hoverDirty = false;
@@ -649,7 +798,85 @@ export function domStream(cdp, client, onSize, modern = false) {
     }
   }
   client.on("message", enableImages);
+  let editing = false,
+    generation = 0,
+    lastEdit = 0;
+  // Input and DOM capture use separate CDP id spaces. Only allow known
+  // operations, never a viewer-provided CDP method, function or command.
+  async function performEdit({ id, op, target, revision, text }) {
+    const keys = shortcut(op);
+    if (
+      !modern ||
+      !active() ||
+      !objectId ||
+      editing ||
+      !Number.isSafeInteger(id) ||
+      id <= lastEdit ||
+      !Number.isSafeInteger(target) ||
+      target < 0 ||
+      !Number.isSafeInteger(revision) ||
+      revision < 1 ||
+      (!keys &&
+        !(
+          op === "insert" &&
+          typeof text === "string" &&
+          text.length &&
+          text.length <= 32768
+        ))
+    )
+      return;
+    lastEdit = id;
+    editing = true;
+    const epoch = generation;
+    let error = "stale";
+    try {
+      const { result } = await invoke(
+        "function(op,revision,target){return this.beginEdit(op,revision,target)}",
+        op,
+        revision,
+        target,
+      );
+      if (active() && epoch === generation && allowedEdit(result.value, op)) {
+        error = "unconfirmed";
+        if (op === "insert") await rpc("Input.insertText", { text });
+        else {
+          const key = {
+            key: keys.key,
+            code: keys.code,
+            modifiers: keys.modifiers,
+            windowsVirtualKeyCode: keys.vk,
+          };
+          const down = rpc("Input.dispatchKeyEvent", {
+            ...key,
+            type: "keyDown",
+            commands: [op],
+          });
+          const up = rpc("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+          await Promise.all([down, up]);
+        }
+        error = "";
+      }
+    } catch {
+      error = "unconfirmed";
+    } finally {
+      if (!stopped) {
+        try {
+          await invoke(
+            "function(id,error,text){this.finishEdit(id,error,text)}",
+            id,
+            error,
+            op === "insert" ? text : "",
+          );
+        } catch {
+          // No receipt means the viewer retains its draft. Never retry an edit.
+        }
+      }
+      editing = false;
+    }
+  }
+
   function pause() {
+    generation++;
     if (paused || stopped || !objectId) return;
     paused = true;
     clearTimeout(timer);
@@ -917,7 +1144,8 @@ export function domStream(cdp, client, onSize, modern = false) {
           const packet = result.value;
           if (packet.root) {
             packet.canPause = true;
-            if (modern) packet.canZoom = packet.canClipboard = true;
+            if (modern)
+              packet.canEdit = packet.canZoom = packet.canClipboard = true;
           }
           if (serial) packet.resumed = serial;
           if (paused) pendingPatch = packet;
@@ -998,5 +1226,15 @@ export function domStream(cdp, client, onSize, modern = false) {
       if (active()) client.close(4012, "DOM interrupted");
     });
   }
-  return { pause, wake, stop, interact, confirmTouch };
+  return {
+    pause,
+    wake,
+    stop,
+    interact,
+    confirmTouch,
+    performEdit,
+    cancelEdit() {
+      generation++;
+    },
+  };
 }

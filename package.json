@@ -1,6 +1,6 @@
 {
   "name": "kitedock",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -40,6 +40,7 @@
     "devices.js",
     "dom-stream.js",
     "public/images.js",
+    "public/editing.js",
     "public/apps.js",
     "client.js"
   ],

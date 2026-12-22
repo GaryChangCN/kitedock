@@ -126,7 +126,13 @@
         <div class="eyebrow">CHANGELOG</div>
         <h2 id="changes-title">更新日志</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>在画布上并排操作多个应用，按远端选区编辑文本</h3>
+          <p>打开多个标签后，进入无限画布并点「多应用」。DOM 流和画面流可以并排显示，点击窗口切换控制。更新了 Codex、DeepSeek Harness 和 OpenCode 图标，也可以在设备管理页删除离线电脑。</p>
+          <p>DOM 流显示输入框光标和选区，支持长按选词、拖动选择、剪切、粘贴、撤销和重做。确认远端插入后才清空草稿。请同步升级中继和 Mac 客户端并重新启动共享。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>统一 CLI 命令，清理离线设备</h3>
           <p>用 <code>kitedock control codex dsh</code> 共享多个应用，<code>kitedock device</code> 管理配对。旧命令继续可用。</p>
           <p>旧版请先用 npm 升级，此后可直接运行 <code>kitedock update</code>。从「我的设备」删除离线电脑会保留配对，重新上线时自动显示。</p>

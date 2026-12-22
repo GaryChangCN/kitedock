@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { magnify } from "./public/board.js";
-import { savedTabs, restoreTabs } from "./public/workspace.js";
+import { boardGrid, magnify } from "./public/board.js";
+import {
+  savedTabs,
+  restoreTabs,
+  tabStorage,
+  forgetStoredDevice,
+} from "./public/workspace.js";
 import { clipboardPreview } from "./clipboard.js";
 
 test("zoom follows the pointer or pinch center without bounds on translation", () => {
@@ -91,4 +96,53 @@ test("failed or oversized clipboard reads expose no partial content", async () =
     { type: "clipboard", id: 1, error: "large" },
     { type: "clipboard", id: 2, error: "failed" },
   ]);
+});
+
+test("board fits all windows side by side on desktop and stacks them on mobile", () => {
+  assert.equal(boardGrid(1400, 760, 2).columns, 2);
+  assert.equal(boardGrid(350, 650, 2).columns, 1);
+  assert.equal(boardGrid(1400, 760, 4).columns, 2);
+  for (const [w, h] of [
+    [350, 650],
+    [1400, 760],
+    [650, 300],
+  ]) {
+    for (let n = 2; n <= 6; n++) {
+      const { width, height, columns, cellWidth, cellHeight } = boardGrid(
+        w,
+        h,
+        n,
+      );
+      assert.ok(width <= w && height <= h);
+      assert.equal(width, columns * cellWidth + (columns - 1) * 12);
+      const rows = Math.ceil(n / columns);
+      assert.equal(height, rows * (cellHeight + 30) + (rows - 1) * 12);
+    }
+  }
+});
+
+test("removing an offline device in management preserves other desktops and accounts", () => {
+  const entries = [
+    { host: "old", app: "codex", mode: "dom" },
+    { host: "other", app: "dsh", mode: "frames" },
+    { host: "old", app: "dsh", mode: "dom" },
+  ];
+  const stored = new Map([
+    [tabStorage("a"), JSON.stringify(entries)],
+    [tabStorage("b"), JSON.stringify(entries)],
+    ["mirror.host", "other"],
+    ["mirror.app.old", "codex"],
+    ["mirror.app.other", "dsh"],
+  ]);
+  const localStorage = {
+    getItem: (k) => stored.get(k),
+    setItem: (k, v) => stored.set(k, v),
+    removeItem: (k) => stored.delete(k),
+  };
+  forgetStoredDevice("a", "old", { localStorage });
+  assert.deepEqual(JSON.parse(stored.get(tabStorage("a"))), [entries[1]]);
+  assert.deepEqual(JSON.parse(stored.get(tabStorage("b"))), entries);
+  assert.equal(stored.get("mirror.host"), "other");
+  assert.equal(stored.get("mirror.app.other"), "dsh");
+  assert.equal(stored.has("mirror.app.old"), false);
 });

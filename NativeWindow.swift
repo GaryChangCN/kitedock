@@ -122,9 +122,12 @@ final class Window {
                 "ArrowLeft":123, "ArrowRight":124, "ArrowDown":125, "ArrowUp":126
             ]
             let code: CGKeyCode
-            if mods == 4, let shortcut = e["code"] as? String,
-               shortcut == "KeyC" || shortcut == "KeyV" {
-                code = shortcut == "KeyC" ? 8 : 9
+            let editing: [String: CGKeyCode] = [
+                "KeyA": 0, "KeyZ": 6, "KeyX": 7, "KeyC": 8, "KeyV": 9
+            ]
+            if let shortcut = e["code"] as? String, let key = editing[shortcut],
+               mods == 4 || (mods == 12 && shortcut == "KeyZ") {
+                code = key
                 flags.insert(.maskCommand)
             } else if let name = e["key"] as? String, let special = keys[name] {
                 code = special

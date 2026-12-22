@@ -169,16 +169,28 @@
     </div>
     <div id="clipPanel" popover="auto" role="group" aria-label="远端剪贴板">
       <div class="tool-caption">远端剪贴板 <span id="clipHost"></span></div>
+      <div class="clip-context">
+        <strong id="clipTarget"></strong>
+        <span id="clipSelection"></span>
+      </div>
       <div class="clip-actions">
-        <button id="remoteCopy">复制选中内容</button>
-        <button id="remotePaste">粘贴到远端</button>
+        <button data-edit="copy" id="remoteCopy">复制</button>
+        <button data-edit="cut">剪切</button>
+        <button data-edit="paste" id="remotePaste">粘贴到远端</button>
+      </div>
+      <div class="clip-actions">
+        <button data-edit="selectAll">全选</button>
+        <button data-edit="undo">撤销</button>
+        <button data-edit="redo">重做</button>
       </div>
       <small id="clipHint"></small>
       <div class="clip-actions">
         <button id="readClip">查看最新文本</button>
         <button id="clipDraft" disabled>插入草稿</button>
+        <button id="clipLocal" disabled>复制到本机</button>
       </div>
       <pre id="clipText" hidden dir="auto" role="status"></pre>
+      <small id="localStatus" role="status"></small>
     </div>
     <div id="tools" popover="auto" role="group" aria-label="缩放与刷新">
       <div class="tool-caption">远端应用缩放</div>
@@ -289,17 +301,6 @@
               <strong id="computer">选择设备</strong
               ><small id="presence"></small>
             </div>
-            <button
-              id="hideDevice"
-              hidden
-              aria-label="从列表删除"
-              title="保留配对，重新上线后自动显示"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
-              </svg>
-              从列表删除
-            </button>
           </div>
           <div class="step">应用</div>
           <div id="apps" class="options" role="group" aria-label="应用"></div>
@@ -336,16 +337,23 @@
         </div>
       </dialog>
       <div id="viewport">
-        <div hidden id="surface" aria-label="远程窗口">
-          <iframe
-            hidden
-            sandbox="allow-same-origin"
-            tabindex="-1"
-            title="DOM 镜像"
-            src="/frame.html"
-          ></iframe>
-          <canvas hidden aria-label="实时画面"></canvas>
-          <span id="caret" hidden aria-hidden="true"></span>
+        <div id="plane">
+          <div class="tile">
+            <button class="caption" hidden>
+              <strong></strong><span></span>
+            </button>
+            <div hidden class="surface" aria-label="远程窗口">
+              <iframe
+                hidden
+                sandbox="allow-same-origin"
+                tabindex="-1"
+                title="DOM 镜像"
+                src="/frame.html"
+              ></iframe>
+              <canvas hidden aria-label="实时画面"></canvas>
+              <span class="caret" hidden aria-hidden="true"></span>
+            </div>
+          </div>
         </div>
       </div>
       <div id="boardTools" hidden role="group" aria-label="画布视图">
@@ -361,6 +369,14 @@
             />
           </svg>
           <span>移动</span>
+        </button>
+        <button
+          id="multiple"
+          hidden
+          aria-pressed="false"
+          title="同时连接并展示多个标签，点击窗口切换控制"
+        >
+          多应用
         </button>
         <button id="boardOut" aria-label="缩小画布">−</button>
         <button id="boardFit" aria-label="适配并居中" title="适配并居中">
@@ -379,6 +395,7 @@
         autocomplete="off"
         spellcheck="false"
       ></textarea>
+      <div hidden id="editStatus" role="status"></div>
       <section hidden role="status">
         <div class="pulse"></div>
         <h2>正在连接桌面应用</h2>

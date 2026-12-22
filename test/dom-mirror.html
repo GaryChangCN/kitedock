@@ -4,7 +4,7 @@
 <!-- Serve the checkout on localhost and open /test/dom-mirror.html in a browser. -->
 <div hidden>
   <iframe hidden sandbox="allow-same-origin" src="../public/frame.html"></iframe>
-  <span hidden id="caret"></span>
+  <span hidden class="caret"></span>
 </div>
 <output>Running…</output>
 <script type="module">
@@ -122,6 +122,29 @@
   check(view.scrollY === 950, "Document scroll correction lost");
   mirror.apply({ rows: [], offsets: [[0, 0, 0]] });
   check(!view.scrollX && !view.scrollY, "Document did not return to the top");
+  const field = (id,start,end,scrollX=0) => mirror.apply({
+    width:300,height:150,offsets:[],rows:[],editor:{id,start,end,writable:true,scrollX,scrollY:0},
+  });
+  mirror.apply({
+    width:300,height:150,offsets:[],
+    css:"body{margin:0}input,textarea{display:block;font:16px monospace;box-sizing:border-box;width:200px;height:40px;border:1px solid;padding:8px}textarea{height:80px}",
+    rows:[[40,"input",[["value","ab123de"]],[]],[41,"textarea",[["value","ab123de\nline two"]],[]],body([40,41])],
+  });
+  const highlights=()=>[...document.querySelectorAll(".field-selection i")];
+  const caret=document.querySelector(".caret");
+  const left=el=>parseFloat(el.style.left)*3;
+  field(40,0,2);
+  check(highlights().length===1 && Math.abs(left(highlights()[0])-9)<1,"Input padding counted twice");
+  field(40,2,2);
+  check(!caret.hidden && !highlights().length,"Input caret missing");
+  const initial=left(caret);
+  field(40,2,2,5);
+  check(Math.abs(initial-left(caret)-5)<0.1,"Horizontal scroll lost");
+  field(41,1,10);
+  check(caret.hidden && highlights().length>=2,"Multiline selection missing");
+  check(document.activeElement!==frame,"Painting a selection focused the mirror");
+  field(41,8,8);
+  check(!caret.hidden && parseFloat(caret.style.top)*1.5>60,"Second-line caret misplaced");
   mirror.clear();
   result.textContent = "PASS";
 </script>

@@ -1,3 +1,4 @@
+import { operation } from "./public/editing.js";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -89,9 +90,9 @@ export function input(m, width, height) {
     if (type === "keyDown" && key === "Enter") p.text = "\r";
     // macOS editing shortcuts need the corresponding Blink edit command.
     // Never accept a command name from the viewer.
-    if (type === "keyDown" && modifiers === 4) {
-      if (code === "KeyC") p.commands = ["copy"];
-      if (code === "KeyV") p.commands = ["paste"];
+    if (type === "keyDown" && (modifiers === 4 || modifiers === 12)) {
+      const command = operation(code, modifiers === 12);
+      if (command) p.commands = [command];
     }
     return ["Input.dispatchKeyEvent", p];
   }

@@ -80,7 +80,10 @@ test("only known Mac shortcuts produce editing commands on key down", () => {
   for (const [code, command] of [
     ["KeyC", "copy"],
     ["KeyV", "paste"],
-    ["KeyX", null],
+    ["KeyX", "cut"],
+    ["KeyA", "selectAll"],
+    ["KeyZ", "undo"],
+    ["KeyB", null],
   ]) {
     const m = {
       type: "keyDown",
@@ -92,6 +95,11 @@ test("only known Mac shortcuts produce editing commands on key down", () => {
     };
     const commands = (extra) => input({ ...m, ...extra }, 100, 50)[1].commands;
     assert.deepEqual(commands(), command ? [command] : undefined);
+    assert.deepEqual(
+      commands({ modifiers: 12 }),
+      code === "KeyZ" ? ["redo"] : undefined,
+    );
+    assert.equal(commands({ modifiers: 12, type: "keyUp" }), undefined);
     assert.equal(commands({ type: "keyUp" }), undefined);
     assert.equal(commands({ modifiers: 0 }), undefined);
   }

@@ -360,3 +360,179 @@ test("an idle read wakes on changes, cancels on pause and stops cleanly", async 
   cap.close();
   assert.equal(await last, null);
 });
+
+function focusedField(document, localName = "input") {
+  const field = {
+    nodeType: 1,
+    localName,
+    type: "text",
+    value: "abcde",
+    attributes: [],
+    childNodes: [],
+    matches: () => false,
+    selectionStart: 1,
+    selectionEnd: 3,
+    selectionDirection: "backward",
+    scrollLeft: 4,
+    scrollTop: 0,
+    isConnected: true,
+  };
+  document.activeElement = field;
+  document.body.childNodes.push(field);
+  document.body.contains = (n) => n === field;
+  return field;
+}
+
+test("draft receipts require the exact trusted insertion including split paragraphs", (t) => {
+  const { cap, document } = observeFixture();
+  t.after(() => cap.close());
+  const field = focusedField(document, "textarea");
+  const text = "第一行\n\n第二行";
+  const parts = ["第一行", null, null, "第二行"];
+  function insert(events, value, trusted = true) {
+    field.value = "abcde";
+    const { editor } = cap.read(true);
+    assert.ok(cap.beginEdit("insert", editor.revision, editor.id));
+    field.value = value;
+    for (const data of events) {
+      document.dispatchEvent(
+        Object.defineProperties(new Event("input"), {
+          target: { value: field },
+          isTrusted: { value: trusted },
+          inputType: { value: "insertText" },
+          data: { value: data },
+        }),
+      );
+    }
+    cap.finishEdit(1, "", text);
+    return cap.read().editResult.status;
+  }
+  const expected = "a" + text + "de";
+  assert.equal(insert(parts, expected), "inserted");
+  assert.equal(insert(parts, expected, false), "unconfirmed");
+  assert.equal(insert(parts, "abcde"), "unconfirmed");
+  assert.equal(insert(parts.slice(1), expected), "unconfirmed");
+  assert.equal(insert([], expected), "unconfirmed");
+});
+
+test("form editor revisions reject stale selection, value and focus without exposing protected text", (t) => {
+  const { cap, document } = observeFixture();
+  t.after(() => cap.close());
+  const field = focusedField(document);
+  const { editor } = cap.read();
+  assert.equal(editor.selected, 2);
+  assert.equal(editor.direction, "backward");
+  assert.equal(editor.scrollX, 4);
+  assert.ok(cap.beginEdit("copy", editor.revision, editor.id));
+  cap.finishEdit(1, "unconfirmed", "");
+  assert.deepEqual(
+    { ...cap.read().editResult },
+    { id: 1, status: "unconfirmed" },
+  );
+  field.selectionStart++;
+  field.selectionEnd++;
+  assert.equal(cap.beginEdit("cut", editor.revision, editor.id), null);
+  const next = cap.read().editor;
+  assert.notEqual(next.revision, editor.revision);
+  field.value = "zyxwv";
+  assert.equal(cap.beginEdit("paste", next.revision, next.id), null);
+  field.readOnly = true;
+  assert.equal(cap.read(true).editor.writable, false);
+  field.type = "password";
+  field.value = "private-sample";
+  document.dispatchEvent(new Event("selectionchange"));
+  const packet = cap.read();
+  assert.equal(packet.editor.protected, true);
+  assert.equal(packet.editor.start, undefined);
+  assert.equal(packet.editor.selected, 0);
+  assert.ok(!JSON.stringify(packet).includes(field.value));
+  document.activeElement = null;
+  assert.equal(
+    cap.beginEdit("paste", packet.editor.revision, packet.editor.id),
+    null,
+  );
+});
+
+test("DOM commands verify target before dispatch, reject repeats and do not race later clicks", async (t) => {
+  const cdp = new EventEmitter(),
+    client = new EventEmitter();
+  client.bufferedAmount = 0;
+  client.send = () => {};
+  const calls = [],
+    receipts = [];
+  let readOnly = false,
+    selected = 3,
+    invalid = false,
+    interrupt;
+  cdp.send = (raw) => {
+    const { id, method, params } = JSON.parse(raw);
+    const reply = (result) =>
+      cdp.emit("message", JSON.stringify({ id, result }));
+    if (method === "Page.getFrameTree")
+      return reply({ frameTree: { frame: { id: "doc" } } });
+    if (method === "Page.createIsolatedWorld")
+      return reply({ executionContextId: 1 });
+    if (method === "Runtime.evaluate")
+      return reply({ result: { objectId: "obj" } });
+    if (method.startsWith("Input.")) {
+      calls.push([method, params]);
+      return reply({});
+    }
+    if (params.functionDeclaration.includes("this.beginEdit")) {
+      assert.deepEqual(
+        params.arguments.slice(1).map((a) => a.value),
+        [42, 10],
+      );
+      interrupt?.();
+      return reply({
+        result: {
+          value: invalid
+            ? null
+            : { id: 10, revision: 42, writable: !readOnly, selected },
+        },
+      });
+    }
+    if (params.functionDeclaration.includes("this.finishEdit"))
+      receipts.push(params.arguments[1].value);
+    return reply({ result: { value: null } });
+  };
+  const stream = domStream(cdp, client, () => {}, true);
+  t.after(() => stream.stop());
+  await flush();
+  const edit = (id, op, text) =>
+    stream.performEdit({
+      id,
+      op,
+      revision: 42,
+      target: 10,
+      text,
+      commands: ["delete"],
+    });
+  await edit(1, "copy");
+  await edit(1, "copy");
+  await edit(2, "arbitrary");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0][1].commands, ["copy"]);
+  assert.equal(calls[1][1].commands, undefined);
+  readOnly = true;
+  await edit(3, "cut");
+  await edit(4, "paste");
+  await edit(5, "insert", "rejected");
+  readOnly = false;
+  selected = 0;
+  await edit(6, "copy");
+  invalid = true;
+  await edit(7, "paste");
+  invalid = false;
+  interrupt = () => stream.cancelEdit();
+  await edit(8, "insert", "cancelled");
+  interrupt = null;
+  assert.equal(calls.length, 2);
+  assert.deepEqual(receipts, ["", ...Array(6).fill("stale")]);
+  await edit(9, "paste");
+  assert.deepEqual(calls[2][1].commands, ["paste"]);
+  await edit(10, "insert", "中文");
+  assert.deepEqual(calls.at(-1), ["Input.insertText", { text: "中文" }]);
+  await edit(11, "insert", "a".repeat(32769));
+  assert.equal(calls.length, 5);
+});

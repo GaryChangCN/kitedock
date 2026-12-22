@@ -71,6 +71,9 @@ export function bindBoard(view, surface, cancelTouch, changed) {
       distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     };
   }
+  function background(e) {
+    return !e.target.closest(".surface, .caption");
+  }
   function consume(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -82,11 +85,11 @@ export function bindBoard(view, surface, cancelTouch, changed) {
       const touch = e.pointerType === "touch";
       if (
         !touch &&
-        !(e.button === 1 || (e.button === 0 && (hand || e.target === view)))
+        !(e.button === 1 || (e.button === 0 && (hand || background(e))))
       )
         return;
       pointers.set(e.pointerId, point(e));
-      if (touch && !moving && !hand && e.target !== view && pointers.size === 1)
+      if (touch && !moving && !hand && !background(e) && pointers.size === 1)
         return;
       cancelTouch();
       moving = true;
@@ -124,7 +127,7 @@ export function bindBoard(view, surface, cancelTouch, changed) {
   view.addEventListener(
     "wheel",
     (e) => {
-      if (!enabled || !(hand || e.ctrlKey || e.metaKey || e.target === view))
+      if (!enabled || !(hand || e.ctrlKey || e.metaKey || background(e)))
         return;
       consume(e);
       const at = point(e);
@@ -142,6 +145,31 @@ export function bindBoard(view, surface, cancelTouch, changed) {
       return enabled;
     },
     cancel,
+    open: () => toggle(true),
+    reset: () => draw(home, true),
     close: () => toggle(false),
+  };
+}
+
+// Choose the largest equal-sized desktop previews that fit at 100%.
+// Reserve room for the caption, gutters and the floating controls.
+export function boardGrid(width, height, count) {
+  let best;
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const w = (width - 12 * (columns - 1)) / columns;
+    const h = (height - 12 * (rows - 1)) / rows - 30;
+    const size = Math.min(w, h * 1.6);
+    if (!best || size > best.size) best = { columns, rows, size };
+  }
+  const { columns, rows } = best;
+  const cellWidth = Math.max(100, Math.floor(best.size));
+  const cellHeight = Math.floor(cellWidth / 1.6);
+  return {
+    columns,
+    cellWidth,
+    cellHeight,
+    width: columns * cellWidth + (columns - 1) * 12,
+    height: rows * (cellHeight + 30) + (rows - 1) * 12,
   };
 }

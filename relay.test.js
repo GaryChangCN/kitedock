@@ -288,6 +288,21 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
     "/favicon.svg",
   );
   const browser = await login();
+  for (const file of [
+    "codex.png",
+    "dsh.svg",
+    "opencode.svg",
+    "opencode-dark.svg",
+  ]) {
+    const path = "/" + file;
+    assert.equal((await request(path)).status, 401);
+    const logo = await request(path, browser);
+    assert.equal(logo.status, 200);
+    assert.match(
+      logo.headers["content-type"],
+      file.endsWith(".png") ? /^image\/png/ : /^image\/svg\+xml/,
+    );
+  }
   const setup = await request("/setup.js", browser);
   assert.equal(setup.status, 200);
   assert.match(setup.headers["content-type"], /^text\/javascript/);

@@ -258,6 +258,10 @@ export async function connect(
       }
       return;
     }
+    if (m?.type === "edit" && capture && width && height) {
+      capture.interact();
+      return capture.performEdit(m);
+    }
     if (m?.type === "clipboard" && width && height) return preview(m.id);
     if (m?.type === "ack") return video?.ack(m.seq);
     if (m?.type === "zoom") return setZoom(m.percent);
@@ -267,6 +271,7 @@ export async function connect(
       original?.height ?? height,
     );
     if (command) {
+      if (m.type !== "mouseMoved" && m.type !== "leave") capture?.cancelEdit();
       if (original && m.type === "mouseWheel") {
         command[1].deltaX *= zoom / 100;
         command[1].deltaY *= zoom / 100;

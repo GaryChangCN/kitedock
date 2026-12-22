@@ -1,4 +1,5 @@
 import "./activity.js";
+import { hideDevice, forgetStoredDevice } from "./workspace.js";
 import { setupGuide } from "./setup.js";
 
 const account = document.getElementById("account");
@@ -10,7 +11,7 @@ async function load() {
   const response = await fetch("/api/paired");
   if (response.status === 403) return location.replace("/");
   if (!response.ok) throw Error();
-  const { devices } = await response.json();
+  const { devices, user } = await response.json();
   account.textContent = devices.length + " 台已配对电脑";
   list.replaceChildren();
   for (const { id, label, online, hidden } of devices) {
@@ -40,6 +41,28 @@ async function load() {
       }
     };
     item.append(name, state);
+    if (!online && !hidden) {
+      const remove = document.createElement("button");
+      remove.className = "remove-device";
+      remove.textContent = "从列表删除";
+      remove.setAttribute("aria-label", "从列表删除 " + label);
+      remove.onclick = async () => {
+        remove.disabled = revoke.disabled = true;
+        try {
+          const removed = await hideDevice({ id, label });
+          if (removed === null) return;
+          if (removed) forgetStoredDevice(user, id);
+          await load();
+          if (!removed)
+            account.textContent = "该设备已重新上线，未从列表删除。";
+        } catch {
+          account.textContent = "未能确认删除结果，请刷新设备列表。";
+        } finally {
+          remove.disabled = revoke.disabled = false;
+        }
+      };
+      item.append(remove);
+    }
     if (hidden) {
       const restore = document.createElement("button");
       restore.className = "restore";

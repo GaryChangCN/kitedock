@@ -25,10 +25,109 @@ function editorAt(el) {
   return el;
 }
 
+// A form control's value is not a DOM text node. Measure it in the
+// script-free mirror using its own font, wrapping and scroll offsets.
+// Never focus the mirror or put the selection on the local clipboard.
+function fieldRects(el, state) {
+  const doc = el.ownerDocument,
+    view = doc.defaultView;
+  const css = view.getComputedStyle(el),
+    box = el.getBoundingClientRect();
+  if (!box.width || !box.height || !el.offsetWidth || !el.offsetHeight)
+    return [];
+  const sx = box.width / el.offsetWidth,
+    sy = box.height / el.offsetHeight;
+  const left = box.left + el.clientLeft * sx,
+    top = box.top + el.clientTop * sy;
+  const right = left + el.clientWidth * sx,
+    bottom = top + el.clientHeight * sy;
+  const multi = el.localName === "textarea";
+  const ghost = doc.createElement("div");
+  const set = (k, v) => ghost.style.setProperty(k, v, "important");
+  set("all", "initial");
+  for (const prop of [
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-weight",
+    "font-stretch",
+    "font-variant",
+    "font-kerning",
+    "font-feature-settings",
+    "letter-spacing",
+    "word-spacing",
+    "tab-size",
+    "text-indent",
+    "text-align",
+    "text-transform",
+    "line-height",
+    "direction",
+    "unicode-bidi",
+    "word-break",
+    "overflow-wrap",
+    "padding-left",
+    "padding-right",
+    "padding-top",
+    "padding-bottom",
+  ])
+    set(prop, css.getPropertyValue(prop));
+  // Blink already includes horizontal padding in an input's clientLeft
+  // and excludes it from clientWidth, unlike a textarea.
+  if (!multi && el.clientLeft > parseFloat(css.borderLeftWidth) + 0.5) {
+    set("padding-left", "0");
+    set("padding-right", "0");
+  }
+  set("position", "fixed");
+  set("left", "0");
+  set("top", "0");
+  set("display", "block");
+  set("visibility", "hidden");
+  set("pointer-events", "none");
+  set("box-sizing", "border-box");
+  set("width", el.clientWidth + "px");
+  set("white-space", multi ? css.whiteSpace : "pre");
+  const text = doc.createTextNode(el.value + "\u200b");
+  ghost.append(text);
+  doc.body.append(ghost);
+  try {
+    const range = doc.createRange();
+    range.setStart(text, state.start);
+    range.setEnd(text, state.end);
+    const collapsed = state.start === state.end;
+    const origin = ghost.getBoundingClientRect();
+    const scrollX = state.scrollX ?? el.scrollLeft,
+      scrollY = state.scrollY ?? el.scrollTop;
+    const rects = [];
+    for (const rect of range.getClientRects()) {
+      let x = left + (rect.left - origin.left - scrollX) * sx;
+      let y = multi
+        ? top + (rect.top - origin.top - scrollY) * sy
+        : (top + bottom - rect.height * sy) / 2;
+      const end = Math.min(right, x + rect.width * sx);
+      const base = Math.min(bottom, y + rect.height * sy);
+      if (x > right || (collapsed && x < left - 1)) continue;
+      x = Math.max(left, x);
+      y = Math.max(top, y);
+      if (base <= y || (!collapsed && end <= x)) continue;
+      rects.push({
+        x,
+        y,
+        width: end - x,
+        height: base - y,
+        color: css.caretColor === "auto" ? css.color : css.caretColor,
+      });
+      if (collapsed || rects.length === 256) break;
+    }
+    return rects;
+  } finally {
+    ghost.remove();
+  }
+}
+
 // Build inert nodes in an isolated, script-free frame. Do not parse remote markup.
 export function mirrorDOM(frame) {
   const doc = frame.contentDocument;
-  const caret = document.querySelector("#caret");
+  const caret = frame.parentElement.querySelector(".caret");
   let lastPosition;
   function drawCaret({ caret: point, width, height }) {
     caret.hidden = !point;
@@ -48,6 +147,48 @@ export function mirrorDOM(frame) {
   const style = doc.createElement("style");
   doc.head.replaceChildren(style);
   const surface = frame.parentElement;
+  const marks = document.createElement("div");
+  marks.className = "field-selection";
+  marks.setAttribute("aria-hidden", "true");
+  surface.insertBefore(marks, caret);
+  function paintField(packet) {
+    marks.replaceChildren();
+    const state = packet.editor;
+    if (
+      !Number.isInteger(state?.start) ||
+      !Number.isInteger(state?.end) ||
+      state.protected
+    )
+      return drawCaret(packet);
+    const el = nodes.get(state.id);
+    if (
+      !el?.matches?.("input:not([type=password]),textarea") ||
+      state.start < 0 ||
+      state.end < state.start ||
+      state.end > el.value.length
+    )
+      return drawCaret(packet);
+    const rects = fieldRects(el, state);
+    if (state.start === state.end) {
+      return drawCaret({
+        width: packet.width,
+        height: packet.height,
+        caret: state.writable && rects[0],
+      });
+    }
+    caret.hidden = true;
+    for (const rect of rects) {
+      const piece = document.createElement("i");
+      for (const [prop, v] of [
+        ["left", rect.x / packet.width],
+        ["top", rect.y / packet.height],
+        ["width", rect.width / packet.width],
+        ["height", rect.height / packet.height],
+      ])
+        piece.style[prop] = v * 100 + "%";
+      marks.append(piece);
+    }
+  }
   const view = frame.contentWindow;
   const nodes = new Map([[0, doc.documentElement]]);
   const nodeKeys = new WeakMap([[doc.documentElement, 0]]);
@@ -315,7 +456,10 @@ export function mirrorDOM(frame) {
       if (key === "value" && ["textarea", "input"].includes(el.localName))
         el.value = value;
     }
-    if (el.localName === "input") el.checked = names.has("checked");
+    if (el.localName === "input") {
+      el.checked = names.has("checked");
+      if (el.type === "password") el.value = "";
+    }
   }
   // Change selectors only. @media (hover:hover) describes the device.
   function mirrorHoverRules(rules) {
@@ -418,10 +562,34 @@ export function mirrorDOM(frame) {
     latestRange = p.selection;
     if (p.hover || orphaned.size) paintHover();
     paintSelection();
-    drawCaret(p);
+    paintField(p);
   }
   return {
     apply,
+    selectable(point) {
+      const el = hit(point);
+      if (
+        !el ||
+        el.closest(
+          'button,a[href],select,[role="button"],[inert],:disabled,input[type=password]',
+        )
+      )
+        return false;
+      if (el.matches("input,textarea")) return el.selectionStart !== null;
+      if (el.isContentEditable) return true;
+      if (view.getComputedStyle(el).userSelect === "none") return false;
+      const x = point.x * frame.clientWidth,
+        y = point.y * frame.clientHeight;
+      const pos = doc.caretPositionFromPoint?.(x, y);
+      const node =
+        pos?.offsetNode ?? doc.caretRangeFromPoint?.(x, y)?.startContainer;
+      if (node?.nodeType !== 3 || !el.contains(node)) return false;
+      const range = doc.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].some(
+        (r) => r.left <= x && x <= r.right && r.top <= y && y <= r.bottom,
+      );
+    },
     editor(point) {
       const el = editorAt(hit(point));
       if (!el || el.inputMode === "none") return null;
@@ -447,6 +615,7 @@ export function mirrorDOM(frame) {
       paintHover();
       paintSelection();
       caret.hidden = true;
+      marks.remove();
       guards.abort();
       for (const key of urls.keys()) release(key);
       clearPreviews();

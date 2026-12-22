@@ -1,8 +1,15 @@
 import { applications } from "./apps.js";
+import { hideDevice } from "./workspace.js";
 import { setupGuide } from "./setup.js";
 
 const $ = (s) => document.querySelector(s);
 export function symbol(id) {
+  if (["codex", "dsh", "opencode"].includes(id)) {
+    const icon = document.createElement("i");
+    icon.className = "symbol " + id;
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -12,10 +19,7 @@ export function symbol(id) {
   const glyphs = {
     close: "M6 6l12 12M18 6 6 18",
     device: "M5 4h14a2 2 0 012 2v10H3V6a2 2 0 012-2ZM2 19h20",
-    opencode: "M5 4h14v16H5zM10 10h4v5h-4z",
     antigravity: "M3 17c6 0 5-12 9-12s3 12 9 12M9 17h6",
-    codex: "M6 7l5 5-5 5m7 0h5",
-    dsh: "M3 10c4-7 7 7 12 0l2-3M7 17l2-3c5-7 8 7 12 0",
   };
   path.setAttribute("d", glyphs[id] || glyphs.device);
   svg.append(path);
@@ -23,7 +27,7 @@ export function symbol(id) {
 }
 const streamName = (mode) => (mode === "dom" ? "DOM 流" : "画面流");
 
-function options(list, items, value, select, empty) {
+function options(list, items, value, select, empty, remove) {
   const focus = list.contains(document.activeElement)
     ? document.activeElement.value
     : null;
@@ -48,7 +52,19 @@ function options(list, items, value, select, empty) {
     name.append(status);
     b.append(svg, name);
     b.onclick = () => select(id);
-    list.append(b);
+    if (!online && remove) {
+      const row = document.createElement("div");
+      row.className = "offline-device";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "remove-device";
+      button.textContent = "删除";
+      button.setAttribute("aria-label", "从列表删除 " + label);
+      button.title = "保留配对，设备重新上线后自动显示";
+      button.onclick = () => remove(id, button);
+      row.append(b, button);
+      list.append(row);
+    } else list.append(b);
     if (id === focus) b.focus({ preventScroll: true });
   }
   list.scrollTop = previousScroll;
@@ -60,12 +76,12 @@ export function picker({
   launch,
   restore,
   account,
+  viewing,
   forgetDevice,
 }) {
   const panel = $("#routes"),
     start = $("#start"),
     refresh = $("#refresh"),
-    hide = $("#hideDevice"),
     add = $("#addComputer"),
     instructions = $("#instructions");
   let devices = [],
@@ -117,6 +133,8 @@ export function picker({
     $("#notice").hidden = !message;
     $("#notice").textContent = message;
   }
+  const takeoverRequired = (app) =>
+    app?.busy && !sameApp(app.id) && !viewing(draft.host, app.id);
   function render() {
     const d = device(),
       apps = d?.apps || [],
@@ -136,7 +154,6 @@ export function picker({
         !!current || !!devices.length,
       );
     $("#computer").textContent = d?.label || "选择设备";
-    hide.hidden = !relay || !d?.offline;
     $("#presence").textContent = !d
       ? "待连接"
       : d.offline
@@ -170,6 +187,7 @@ export function picker({
         render();
       },
       "尚无设备。在电脑上运行 kitedock 登录并选择共享的应用。",
+      relay ? removeOffline : null,
     );
     options(
       $("#apps"),
@@ -179,9 +197,11 @@ export function picker({
           ? "未就绪"
           : sameApp(a.id)
             ? "当前控制"
-            : a.busy
-              ? "其他页面控制中"
-              : "可连接",
+            : viewing(draft.host, a.id)
+              ? "画布中"
+              : a.busy
+                ? "其他页面控制中"
+                : "可连接",
       })),
       draft.app,
       (id) => {
@@ -205,15 +225,21 @@ export function picker({
     }
     const valid = app?.online && app.channels.includes(draft.mode);
     const same = app && sameApp(app.id) && draft.mode === current.mode;
-    const takeover = app?.busy && !sameApp(app.id);
+    const takeover = takeoverRequired(app);
+    const adding =
+      current &&
+      viewing(current.host, current.app) &&
+      !viewing(draft.host, draft.app);
     start.hidden = !!same;
     $("#cancel").textContent = same ? "返回桌面" : "取消";
     start.disabled = !valid || !!error;
     $("#start span").textContent = takeover
       ? "接管控制"
-      : current
-        ? "确认切换"
-        : "开始控制";
+      : adding
+        ? "加入画布"
+        : current
+          ? "确认切换"
+          : "开始控制";
     $("#hint").textContent =
       error ||
       (!app
@@ -230,9 +256,16 @@ export function picker({
             ? "接管后，另一页面会断开。"
             : same
               ? "选择其他应用或通道以切换连接。"
-              : current
-                ? "当前桌面将保留在标签栏，切回时重新连接。"
-                : "将通过 " + streamName(draft.mode) + " 连接 " + app.label);
+              : viewing(draft.host, draft.app)
+                ? "此应用已在画布中。"
+                : adding
+                  ? "加入画布后，点击窗口切换控制。"
+                  : current
+                    ? "当前桌面将保留在标签栏，切回时重新连接。"
+                    : "将通过 " +
+                      streamName(draft.mode) +
+                      " 连接 " +
+                      app.label);
     $("#hint").classList.toggle(
       "warning",
       !!error || !!takeover || (!!app && !valid),
@@ -270,12 +303,16 @@ export function picker({
     save("mirror.app." + d.id, app.id);
     if (app.channels.length > 1) save("mirror.mode", draft.mode);
     close();
-    launch({
-      ...draft,
-      deviceName: d.label,
-      appName: app.label,
-      streamName: streamName(draft.mode),
-    });
+    launch(
+      {
+        ...draft,
+        deviceName: d.label,
+        appName: app.label,
+        streamName: streamName(draft.mode),
+      },
+      false,
+      takeoverRequired(app),
+    );
   };
   async function load(force = false) {
     if (request || !panel.open || document.hidden) return;
@@ -326,41 +363,25 @@ export function picker({
       }
     }
   }
-  hide.onclick = async () => {
-    const target = device();
-    if (
-      !relay ||
-      !target?.offline ||
-      !confirm(
-        "从「我的设备」删除“" +
-          target.label +
-          "”及当前浏览器中的相关标签和草稿？配对会保留，电脑重新上线后自动显示。",
-      )
-    )
-      return;
-    hide.disabled = true;
+  async function removeOffline(id, button) {
+    const target = devices.find((d) => d.id === id);
+    if (!relay || !target?.offline) return;
+    button.disabled = true;
     try {
-      const response = await fetch(
-        "/api/hide/" + encodeURIComponent(target.id),
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(10000),
-        },
-      );
-      if (response.status === 403) return location.reload();
-      if (!response.ok && response.status !== 409) throw Error();
-      if (response.ok) forgetDevice(target.id);
+      const removed = await hideDevice(target);
+      if (removed === null) return;
+      if (removed) forgetDevice(id);
       if (!panel.open) return;
-      notice(response.ok ? "" : "该设备已重新上线，未从列表删除。");
+      notice(removed ? "" : "该设备已重新上线，未从列表删除。");
       request?.abort();
       request = null;
       await load(true);
     } catch {
       if (panel.open) notice("未能确认删除结果，请刷新设备列表。");
     } finally {
-      hide.disabled = false;
+      button.disabled = false;
     }
-  };
+  }
   refresh.onclick = () => load(true);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) load(true);

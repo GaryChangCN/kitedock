@@ -1,3 +1,4 @@
+import { operation, shortcut } from "./editing.js";
 // Keep the controller's native IME in charge of pre-edit text and candidate keys.
 // The remote app only receives committed strings via Input.insertText.
 const softKeys = {
@@ -7,7 +8,7 @@ const softKeys = {
   insertParagraph: ["Enter", 13],
 };
 
-export function bindKeyboard(keys, dispatch, mods) {
+export function bindKeyboard(keys, dispatch, mods, onEdit) {
   const held = new Set();
   let composing = false,
     finishing = false,
@@ -23,10 +24,14 @@ export function bindKeyboard(keys, dispatch, mods) {
     clearTimeout(timer);
     finishing = false;
   }
+  function deliver(message) {
+    if (message.type === "edit") return onEdit(message.op);
+    dispatch(message);
+  }
   function send(message) {
     // Hold early keystrokes until the remote click is confirmed. A blur or
     // another tap discards them rather than typing into the wrong editor.
-    if (!touch?.pending) return dispatch(message);
+    if (!touch?.pending) return deliver(message);
     if (touch.pending.length >= 64) return keys.blur();
     touch.pending.push(message);
   }
@@ -47,7 +52,7 @@ export function bindKeyboard(keys, dispatch, mods) {
     if (focused !== touch.id) return keys.blur();
     const pending = touch.pending;
     touch.pending = null;
-    if (pending) for (const message of pending) dispatch(message);
+    if (pending) for (const message of pending) deliver(message);
   }
   function focusTouch({ mode, id }, tap) {
     // Older clients have no focus receipts and keep ordered direct input.
@@ -83,21 +88,21 @@ export function bindKeyboard(keys, dispatch, mods) {
   });
   // The hidden textarea drives the remote editor. The visible draft keeps
   // normal local clipboard behavior, including the mobile paste menu.
-  function edit(code) {
-    const copy = code === "KeyC";
-    for (const type of ["keyDown", "keyUp"])
-      send({
-        type,
-        key: copy ? "c" : "v",
-        code,
-        vk: copy ? 67 : 86,
-        modifiers: 4,
-      });
+  function edit(code, shift = false) {
+    const op = operation(code, shift);
+    if (!op || composing) return;
+    if (onEdit) return send({ type: "edit", op });
+    for (const type of ["keyDown", "keyUp"]) send({ type, ...shortcut(op) });
   }
-  keys.onpaste = (e) => {
-    e.preventDefault();
-    if (!composing) edit("KeyV");
-  };
+  for (const [event, code] of [
+    ["copy", "KeyC"],
+    ["paste", "KeyV"],
+    ["cut", "KeyX"],
+  ])
+    keys["on" + event] = (e) => {
+      e.preventDefault();
+      edit(code);
+    };
   keys.oninput = (e) => {
     if (e.inputType === "insertFromPaste") return clear();
     if (composing || e.isComposing) return;
@@ -143,9 +148,9 @@ export function bindKeyboard(keys, dispatch, mods) {
       settle();
       if (e.metaKey || e.ctrlKey) {
         if (e.code === "Space") return;
-        if (!e.altKey && !e.shiftKey && ["KeyC", "KeyV"].includes(e.code)) {
+        if (!e.altKey && operation(e.code, e.shiftKey)) {
           e.preventDefault();
-          if (!e.repeat) edit(e.code);
+          if (!e.repeat) edit(e.code, e.shiftKey);
           return;
         }
       }

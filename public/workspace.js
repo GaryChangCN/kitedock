@@ -36,3 +36,51 @@ export function restoreTabs(raw, devices) {
   }
   return tabs;
 }
+
+export function tabStorage(key) {
+  return key ? "mirror.tabs.user." + key : "mirror.tabs.local";
+}
+
+// Offline removal keeps the pairing. A reconnect while the prompt is open
+// wins on the server, so callers must not clear local tabs on conflict.
+export async function hideDevice({ id, label }) {
+  if (
+    !confirm(
+      "从「我的设备」删除“" +
+        label +
+        "”及当前浏览器中的相关标签和草稿？配对会保留，电脑重新上线后自动显示。",
+    )
+  )
+    return null;
+  const response = await fetch("/api/hide/" + encodeURIComponent(id), {
+    method: "POST",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 409) return false;
+  if (response.status === 403) {
+    location.reload();
+    return null;
+  }
+  if (!response.ok) throw Error();
+  return true;
+}
+
+// The management page has no live tab map. Only touch this account's entries.
+export function forgetStoredDevice(user, id, storage = globalThis) {
+  if (!user) return;
+  try {
+    const { localStorage } = storage;
+    const key = tabStorage(user);
+    const tabs = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(tabs))
+      localStorage.setItem(
+        key,
+        JSON.stringify(tabs.filter((tab) => tab?.host !== id)),
+      );
+    if (localStorage.getItem("mirror.host") === id)
+      localStorage.removeItem("mirror.host");
+    localStorage.removeItem("mirror.app." + id);
+  } catch {
+    // The device list also filters removed devices when restoring the workspace.
+  }
+}

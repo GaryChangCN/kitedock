@@ -274,7 +274,7 @@ body:not(.folded) #expand {
   border-radius: 0;
   box-shadow: none;
 }
-#surface {
+.surface {
   background: #f5f7fa;
   color-scheme: light;
   margin: auto;
@@ -286,12 +286,12 @@ body:not(.folded) #expand {
   border-radius: 7px;
   box-shadow: 0 0 0 1px #17254010;
 }
-.folded #surface {
+.folded .surface {
   border-radius: 0;
   box-shadow: none;
 }
-#surface canvas,
-#surface iframe {
+.surface canvas,
+.surface iframe {
   display: block;
   width: 100%;
   height: 100%;
@@ -299,17 +299,27 @@ body:not(.folded) #expand {
   border: none;
   transform-origin: 0 0;
 }
-#caret {
+.caret {
   position: absolute;
   width: 1.5px;
   background: #4176e6;
   pointer-events: none;
 }
-main:not(:has(#keys:focus)) #caret {
+.field-selection {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field-selection i {
+  position: absolute;
+  background: #4487ff59;
+}
+.tile:not(.active) .caret {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #caret {
+  .caret {
     animation: blink 1.06s step-end infinite;
   }
   @keyframes blink {
@@ -582,7 +592,7 @@ main:not(:has(#keys:focus)) #caret {
     0 0 0 1px #8eaeea,
     0 4px 16px #1a34622b;
 }
-.syncing #surface {
+.syncing .surface {
   pointer-events: none;
 }
 .syncing main::after {
@@ -605,7 +615,7 @@ main:not(:has(#keys:focus)) #caret {
     opacity: 1;
   }
 }
-#surface .preview {
+.surface .preview {
   position: absolute;
   pointer-events: none;
   user-select: none;
@@ -726,28 +736,35 @@ body:not(.choosing):has(#toolbar) .brand strong {
 .tab.loading {
   opacity: 0.55;
 }
+/* App artwork is served locally, including the two OpenCode theme variants. */
 .symbol:is(.codex, .dsh, .opencode, .antigravity) {
+  flex: none;
   width: 20px;
   height: 20px;
+}
+.symbol.codex {
+  background: url("/codex.png") center / contain no-repeat;
+  transform: scale(1.2);
+}
+.symbol.dsh {
+  background: #4d6bfe;
+  mask: url("/dsh.svg") center / contain no-repeat;
+}
+[data-theme="dark"] .symbol.dsh {
+  background: #91acff;
+}
+.symbol.opencode {
+  background: url("/opencode.svg") center / 88% no-repeat;
+}
+[data-theme="dark"] .symbol.opencode {
+  background-image: url("/opencode-dark.svg");
+}
+.symbol.antigravity {
   padding: 1px;
   border-radius: 6px;
   color: white;
   stroke-width: 2.3;
-  box-shadow:
-    inset 0 1px 0 #ffffff30,
-    inset 0 0 0 1px #14244914;
-}
-.symbol.opencode {
-  background: #242427;
-}
-.symbol.antigravity {
   background: linear-gradient(135deg, #138987, #436cdc 70%);
-}
-.symbol.codex {
-  background: linear-gradient(135deg, #3c567d, #152338);
-}
-.symbol.dsh {
-  background: linear-gradient(135deg, #599fff, #3156e0 84%);
 }
 #add {
   width: 30px;
@@ -1158,6 +1175,8 @@ body:not(.live) #expand .rtt,
 #apps .symbol {
   width: 35px;
   height: 35px;
+}
+#apps .symbol.antigravity {
   border-radius: 10px;
   padding: 5px;
 }
@@ -1465,6 +1484,8 @@ button[type="submit"]:hover,
   #apps .symbol {
     width: 23px;
     height: 23px;
+  }
+  #apps .symbol.antigravity {
     padding: 2px;
     border-radius: 7px;
   }
@@ -1824,14 +1845,14 @@ body:not(.choosing) .personal {
     )
     center / 18px 18px;
 }
-.board #surface {
+.board .surface {
   cursor: auto;
 }
-.board.hand #surface {
+.board.hand .surface {
   cursor: grab !important;
 }
 .board.moving,
-.board.moving #surface {
+.board.moving .surface {
   cursor: grabbing !important;
 }
 #boardTools {
@@ -1859,6 +1880,7 @@ body:not(.choosing) .personal {
 :is(#boardOut, #boardIn, #boardExit) {
   font-size: 19px;
 }
+#multiple[aria-pressed="true"],
 #hand[aria-pressed="true"],
 #toolbar #clipboard[aria-expanded="true"] {
   background: var(--selected);
@@ -1921,14 +1943,26 @@ body:not(.choosing) .personal {
   }
 }
 
-#hideDevice {
-  margin-left: auto;
-  flex: none;
-  color: var(--critical);
-  font-size: 12px;
-  padding: 0 8px;
+#hosts .offline-device {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-#hideDevice:hover {
+#hosts .offline-device button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+#hosts button.remove-device,
+.inventory li button.remove-device {
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--critical);
+  background: transparent;
+}
+#hosts button.remove-device:hover,
+.inventory li button.remove-device:hover {
   background: var(--critical-bg);
 }
 .inventory li button.restore {
@@ -1946,10 +1980,140 @@ body:not(.choosing) .personal {
   .inventory li button {
     padding: 0 7px;
   }
-  #hideDevice {
-    padding: 0 4px;
-  }
-  #hideDevice svg {
+}
+
+#plane {
+  margin: auto;
+  flex: none;
+}
+#plane.multiple {
+  display: grid;
+  box-sizing: content-box;
+  padding-bottom: 52px;
+  gap: 12px;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.multiple .tile {
+  position: relative;
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow:
+    0 1px 6px #2034541a,
+    0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.multiple .tile.active {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 4px 16px #20345420;
+}
+.caption {
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 30px;
+  min-height: 0;
+  border-radius: 0;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.caption .symbol {
+  width: 16px;
+  height: 16px;
+}
+.caption strong {
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.caption span {
+  flex: none;
+}
+.active .caption {
+  color: var(--strong-blue);
+  background: var(--selected);
+}
+.tile:not(.active) .caption::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.tile:not(.active) .surface {
+  pointer-events: none;
+}
+.hand .caption {
+  cursor: grab;
+}
+@media (max-width: 385px) {
+  #hand span {
     display: none;
   }
+  #boardTools button {
+    padding-inline: 5px;
+  }
+}
+.multiple .caption:active {
+  transform: none;
+}
+
+.multiple .tile:not([data-hint=""])::after {
+  content: attr(data-hint);
+  margin: auto;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.clip-context {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  color: var(--secondary);
+  background: var(--soft);
+  font-size: 13px;
+}
+.clip-context span,
+#localStatus {
+  color: var(--muted);
+  font-size: 12px;
+}
+.clip-context span:empty {
+  display: none;
+}
+.clip-actions + .clip-actions {
+  margin-top: 6px;
+}
+#localStatus:not(:empty) {
+  display: block;
+  margin: 8px 3px 0;
+}
+#editStatus {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 13px;
+  box-shadow: 0 3px 12px #17254020;
+}
+.surface.selecting {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

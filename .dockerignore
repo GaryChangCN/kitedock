@@ -8,7 +8,8 @@
 !public/*.html
 !public/*.js
 !public/style.css
-!public/favicon.svg
+!public/*.svg
+!public/codex.png
 !pairing.js
 !label.js
 !microsoft.js

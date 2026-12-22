@@ -1,8 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bindKeyboard } from "./public/keyboard.js";
+import { allowedEdit, shortcut } from "./public/editing.js";
 
-function controller() {
+test("edit policy protects selections and restricts commands to supported shortcuts", () => {
+  const readOnly = { selected: 3, writable: false };
+  assert.ok(allowedEdit(readOnly, "copy"));
+  assert.ok(allowedEdit(readOnly, "selectAll"));
+  for (const op of ["paste", "cut", "insert", "undo", "redo"])
+    assert.equal(allowedEdit(readOnly, op), false);
+  const password = { protected: true, selected: 3, writable: true };
+  for (const op of ["copy", "cut", "selectAll"])
+    assert.equal(allowedEdit(password, op), false);
+  assert.equal(allowedEdit(null, "paste"), false);
+  assert.equal(allowedEdit(password, "delete"), false);
+  assert.equal(shortcut("constructor"), undefined);
+  assert.deepEqual(shortcut("redo"), {
+    code: "KeyZ",
+    key: "z",
+    vk: 90,
+    modifiers: 12,
+  });
+});
+
+function controller(onEdit) {
   const keys = Object.assign(new EventTarget(), {
     classList: { add() {}, remove() {} },
     value: "",
@@ -20,6 +41,7 @@ function controller() {
     keys,
     (m) => sent.push(m),
     () => 0,
+    onEdit,
   );
   function composition(name, data = "") {
     keys.dispatchEvent(
@@ -192,5 +214,30 @@ test("a queued paste is dropped when the remote editor did not get focus", () =>
   binding.edit("KeyV");
   assert.deepEqual(sent, []);
   binding.confirmTouch(1, 4);
+  assert.deepEqual(sent, []);
+});
+
+test("toolbar and keyboard use named operations only after confirmed focus", () => {
+  const ops = [];
+  const { key, keys, binding, sent } = controller((op) => ops.push(op));
+  for (const [code, shiftKey, op] of [
+    ["KeyA", false, "selectAll"],
+    ["KeyX", false, "cut"],
+    ["KeyZ", false, "undo"],
+    ["KeyZ", true, "redo"],
+    ["KeyY", false, "redo"],
+    ["KeyV", false, "paste"],
+    ["KeyC", false, "copy"],
+  ]) {
+    const opts = { code, ctrlKey: true, shiftKey };
+    assert.ok(key("keydown", code.at(-1), opts));
+    key("keyup", code.at(-1), opts);
+    assert.deepEqual(ops.splice(0), [op]);
+  }
+  binding.focusTouch({ mode: "text", id: 2 }, 7);
+  keys.onpaste({ preventDefault() {} });
+  assert.deepEqual(ops, []);
+  binding.confirmTouch(7, 2);
+  assert.deepEqual(ops, ["paste"]);
   assert.deepEqual(sent, []);
 });
