@@ -7,8 +7,8 @@ import {
   identifyMicrosoft,
   deviceProvider,
   PERSONAL_TENANT,
-} from "./microsoft.js";
-import { settings } from "./auth.js";
+} from "../src/relay/microsoft.js";
+import { settings } from "../src/relay/auth.js";
 
 const client = "11111111-1111-4111-8111-111111111111";
 const oid = "00000000-0000-0000-abcd-abcdef012345";

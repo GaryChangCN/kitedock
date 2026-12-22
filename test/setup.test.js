@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginCommand, shareCommands } from "./public/setup.js";
-import { origin } from "./login.js";
+import { loginCommand, shareCommands } from "../public/setup.js";
+import { origin } from "../src/cli/login.js";
 
 test("the guide uses the relay HTTPS origin including its port", () => {
   for (const site of [

@@ -1,4 +1,4 @@
-import { validLabel } from "./label.js";
+import { validLabel } from "../shared/label.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import { digest, random, granted } from "./auth.js";

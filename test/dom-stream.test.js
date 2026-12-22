@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { setImmediate as flush } from "node:timers/promises";
-import { domStream, observeDocument } from "./dom-stream.js";
+import { domStream, observeDocument } from "../src/desktop/dom-stream.js";
 
 test("paused DOM preserves an in-flight patch, resumes without another snapshot and expires", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

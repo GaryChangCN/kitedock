@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boardGrid, magnify } from "./public/board.js";
+import { boardGrid, magnify } from "../public/board.js";
 import {
   savedTabs,
   restoreTabs,
   tabStorage,
   forgetStoredDevice,
-} from "./public/workspace.js";
-import { clipboardPreview } from "./clipboard.js";
+} from "../public/workspace.js";
+import { clipboardPreview } from "../src/desktop/clipboard.js";
 
 test("zoom follows the pointer or pinch center without bounds on translation", () => {
   const start = { x: 12, y: -15, scale: 1 };

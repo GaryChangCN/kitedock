@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encodeFrame, frameQueue } from "./frames.js";
-import { restoreFrame } from "./public/renderer.js";
-import { domDecoder } from "./public/images.js";
-import { encodePatch } from "./dom-stream.js";
+import { encodeFrame, frameQueue } from "../src/desktop/frames.js";
+import { restoreFrame } from "../public/renderer.js";
+import { domDecoder } from "../public/images.js";
+import { encodePatch } from "../src/desktop/dom-stream.js";
 
 test("frame deltas reconstruct the prior encoded bytes including disjoint ranges", () => {
   const base = Buffer.alloc(12500, 1),

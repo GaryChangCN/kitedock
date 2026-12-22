@@ -1,5 +1,5 @@
 import { WebSocket } from "ws";
-import { connect } from "./session.js";
+import { connect } from "../desktop/session.js";
 
 export function start({ url, id, key, apps, resolve, log = console.log }) {
   const headers = { Authorization: "Bearer " + key, "X-Mirror-Device": id };

@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { debuggerStatus, target } from "./bridge.js";
-import { devices } from "./devices.js";
-import { localStatus, prepareApp } from "./launch.js";
+import { debuggerStatus, target } from "../src/desktop/bridge.js";
+import { devices } from "../src/desktop/devices.js";
+import { localStatus, prepareApp } from "../src/desktop/launch.js";
 
 const codex = devices[0].apps.find((app) => app.id === "codex");
 const ready = {

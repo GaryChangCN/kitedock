@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { latency } from "./public/latency.js";
+import { latency } from "../public/latency.js";
 
 test("only a previously responsive, silent connection is recovered after three missed beats", (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });

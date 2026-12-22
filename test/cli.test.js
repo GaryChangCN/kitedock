@@ -102,7 +102,7 @@ test("switching servers needs confirmation and a successful new login", (t) => {
       mode,
       "--input-type=module",
       "-e",
-      `import {login} from "./login.js";
+      `import {login} from "./src/cli/login.js";
     await login({server:"https://new.example.org","no-open":true}, async () => "${answer}")`,
     );
   assert.equal(

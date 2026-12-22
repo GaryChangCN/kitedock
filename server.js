@@ -1,39 +1,10 @@
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { assets } from "./src/relay/assets.js";
 import { WebSocketServer } from "ws";
-import { connect } from "./session.js";
-import { route, catalog } from "./devices.js";
+import { connect } from "./src/desktop/session.js";
+import { route, catalog } from "./src/desktop/devices.js";
 const host = "127.0.0.1:47831";
-const assets = new Map(
-  [
-    ["/", "index.html", "text/html"],
-    ["/renderer.js", "renderer.js", "text/javascript"],
-    ["/dom.js", "dom.js", "text/javascript"],
-    ["/images.js", "images.js", "text/javascript"],
-    ["/frame.html", "frame.html", "text/html"],
-    ["/apps.js", "apps.js", "text/javascript"],
-    ["/setup.js", "setup.js", "text/javascript"],
-    ["/picker.js", "picker.js", "text/javascript"],
-    ["/latency.js", "latency.js", "text/javascript"],
-    ["/editing.js", "editing.js", "text/javascript"],
-    ["/keyboard.js", "keyboard.js", "text/javascript"],
-    ["/app.js", "app.js", "text/javascript"],
-    ["/stream.js", "stream.js", "text/javascript"],
-    ["/board.js", "board.js", "text/javascript"],
-    ["/workspace.js", "workspace.js", "text/javascript"],
-    ["/activity.js", "activity.js", "text/javascript"],
-    ["/theme.js", "theme.js", "text/javascript"],
-    ["/codex.png", "codex.png", "image/png"],
-    ["/dsh.svg", "dsh.svg", "image/svg+xml"],
-    ["/opencode.svg", "opencode.svg", "image/svg+xml"],
-    ["/opencode-dark.svg", "opencode-dark.svg", "image/svg+xml"],
-    ["/favicon.svg", "favicon.svg", "image/svg+xml"],
-    ["/style.css", "style.css", "text/css"],
-  ].map(([path, name, type]) => [
-    path,
-    [readFileSync(new URL("./public/" + name, import.meta.url)), type],
-  ]),
-);
+const files = assets();
 const server = http.createServer((req, res) => {
   if (
     req.headers.host === host &&
@@ -53,8 +24,12 @@ const server = http.createServer((req, res) => {
       .catch(() => res.writeHead(503).end());
     return;
   }
-  const file = assets.get(
-    req.url === "/favicon.ico" ? "/favicon.svg" : req.url,
+  const file = files.get(
+    req.url === "/"
+      ? "/index.html"
+      : req.url === "/favicon.ico"
+        ? "/favicon.svg"
+        : req.url,
   );
   if (req.headers.host !== host || !file || req.method !== "GET")
     return res.writeHead(404).end();

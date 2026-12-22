@@ -5,14 +5,14 @@ import { setTimeout as wait } from "node:timers/promises";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { WebSocket, WebSocketServer } from "ws";
-import { relay } from "./relay.js";
-import { start } from "./client.js";
-import { headerSize, imageCache, maxBytes } from "./public/images.js";
-import { invitations } from "./invite.js";
-import { PERSONAL_TENANT } from "./microsoft.js";
-import { encodePatch } from "./dom-stream.js";
-import { domDecoder } from "./public/images.js";
-import { random, digest } from "./auth.js";
+import { relay } from "../relay.js";
+import { start } from "../src/cli/client.js";
+import { headerSize, imageCache, maxBytes } from "../public/images.js";
+import { invitations } from "../invite.js";
+import { PERSONAL_TENANT } from "../src/relay/microsoft.js";
+import { encodePatch } from "../src/desktop/dom-stream.js";
+import { domDecoder } from "../public/images.js";
+import { random, digest } from "../src/relay/auth.js";
 
 const key = random(),
   origin = "https://mirror.example.org";
@@ -710,9 +710,9 @@ test("Microsoft refuses invalid IDs, clients and broad tenants", () => {
   assert.throws(() => relay({ ...env, MICROSOFT_CLIENT_ID: "unknown" }));
 });
 
-import { authorize, verificationPage } from "./login.js";
-import { pairing } from "./pairing.js";
-import { settings } from "./auth.js";
+import { authorize, verificationPage } from "../src/cli/login.js";
+import { pairing } from "../src/relay/pairing.js";
+import { settings } from "../src/relay/auth.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

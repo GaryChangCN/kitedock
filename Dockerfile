@@ -9,7 +9,9 @@ ENV NODE_ENV=production KITEDOCK_DB=/data/kitedock/devices.sqlite
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies --chown=1000:1000 /data /data
-COPY package.json LICENSE auth.js microsoft.js invite.js relay.js pairing.js label.js ./
+COPY package.json LICENSE invite.js relay.js ./
+COPY src/relay/ ./src/relay/
+COPY src/shared/ ./src/shared/
 COPY public/ ./public/
 USER node
 EXPOSE 8080

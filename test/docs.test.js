@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-const root = new URL("./docs/", import.meta.url);
+const root = new URL("../docs/", import.meta.url);
 const zh = readFileSync(new URL("index.html", root), "utf8");
 const en = readFileSync(new URL("en.html", root), "utf8");
 

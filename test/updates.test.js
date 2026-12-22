@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkUpdate, updateCLI } from "./updates.js";
+import { checkUpdate, updateCLI } from "../src/cli/updates.js";
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), "kd-update-"));

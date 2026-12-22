@@ -1,4 +1,4 @@
-import { operation } from "./public/editing.js";
+import { operation } from "../../public/editing.js";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";

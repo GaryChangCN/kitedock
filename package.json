@@ -26,23 +26,12 @@
   },
   "files": [
     "cli.js",
-    "sharing.js",
-    "launch.js",
-    "updates.js",
-    "login.js",
-    "label.js",
-    "session.js",
-    "clipboard.js",
-    "native.js",
-    "NativeWindow.swift",
-    "frames.js",
-    "bridge.js",
-    "devices.js",
-    "dom-stream.js",
+    "src/cli",
+    "src/desktop",
+    "src/shared",
     "public/images.js",
     "public/editing.js",
-    "public/apps.js",
-    "client.js"
+    "public/apps.js"
   ],
   "publishConfig": {
     "access": "public",

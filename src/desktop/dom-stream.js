@@ -1,8 +1,8 @@
-import { allowedEdit, shortcut } from "./public/editing.js";
+import { allowedEdit, shortcut } from "../../public/editing.js";
 import { gzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { headerSize, imageCache, maxBytes } from "./public/images.js";
+import { headerSize, imageCache, maxBytes } from "../../public/images.js";
 
 // Executed only in a dedicated CDP isolated world. No page JS, event handlers
 // or executable HTML cross the connection. The client never supplies code.

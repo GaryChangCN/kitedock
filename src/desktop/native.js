@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { clipboardPreview } from "./clipboard.js";
 import { input } from "./bridge.js";
 import { frameQueue } from "./frames.js";
-import { applications } from "./public/apps.js";
+import { applications } from "../../public/apps.js";
 
 const run = promisify(execFile);
 let build;

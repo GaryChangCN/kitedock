@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import { target } from "./bridge.js";
 
-import { applications } from "./public/apps.js";
+import { applications } from "../../public/apps.js";
 import { nativeTarget } from "./native.js";
 
 // Hosts own their app lists. Only server-registered routes can be opened.

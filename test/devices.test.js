@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalog, route } from "./devices.js";
+import { catalog, route } from "../src/desktop/devices.js";
 
 const machines = ["laptop", "studio"].map((id) => ({
   id,

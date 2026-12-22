@@ -1,4 +1,4 @@
-import { labelHeaders, validLabel } from "./label.js";
+import { labelHeaders, validLabel } from "../shared/label.js";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {

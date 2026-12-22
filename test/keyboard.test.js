@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bindKeyboard } from "./public/keyboard.js";
-import { allowedEdit, shortcut } from "./public/editing.js";
+import { bindKeyboard } from "../public/keyboard.js";
+import { allowedEdit, shortcut } from "../public/editing.js";
 
 test("edit policy protects selections and restricts commands to supported shortcuts", () => {
   const readOnly = { selected: 3, writable: false };

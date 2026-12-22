@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openStream, stopStream } from "./public/stream.js";
+import { openStream, stopStream } from "../public/stream.js";
 
 test("parallel viewers isolate frames and ignore late decodes after closing a tile", async (t) => {
   const frames = [];

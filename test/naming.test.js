@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { labelHeaders, readLabel, validLabel } from "./label.js";
+import { labelHeaders, readLabel, validLabel } from "../src/shared/label.js";
 test("device names survive header encoding without allowing control characters", () => {
   for (const label of ["studio", "公司 Mac-1", "Laptop_2.0", "家庭电脑"]) {
     assert.ok(validLabel(label));
