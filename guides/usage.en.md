@@ -46,7 +46,7 @@ On an HTTP LAN, the browser may block writing to the local clipboard. Select the
 
 Click the four-way arrow for a single window. Enable Move to drag the canvas and zoom with the wheel. Disable it to interact with the app. You can also middle-drag, hold Ctrl or Command while scrolling, or pan and pinch with two fingers. Click the percentage to fit and center. Click × to exit. Canvas zoom is local.
 
-With two or more tabs, choose Multi-app to display DOM and frame streams together. The current source preserves each window’s aspect ratio. The first click on an inactive window selects it. The blue outline marks the only window receiving input. Tabs can also select a window. Extra connections use more bandwidth and processing power. Exiting multi-app mode keeps only the active connection. Reloading starts in single-app mode.
+With two or more tabs, choose Multi-app to display DOM and frame streams together. Version 0.16.0 and later preserve each window’s aspect ratio. The first click on an inactive window selects it. The blue outline marks the only window receiving input. Tabs can also select a window. Extra connections use more bandwidth and processing power. Exiting multi-app mode keeps only the active connection. Reloading starts in single-app mode.
 
 The device list refreshes every 15 seconds while visible. Use **+** to add a tab or click the stream name to change modes. Each tab represents one app on one Mac. By default only the active tab connects. Tab order, device IDs, app names and modes are stored per account in localStorage. Click a saved tab to reconnect. Disconnect keeps the tab, while × removes it. Only one viewer controls an app at a time. Explicit takeover disconnects the previous viewer.
 
@@ -111,7 +111,7 @@ Changing or clearing the pairing stops shares that use the previous credentials.
 
 ### Update the CLI
 
-Pairing code sessions skip background update checks. For a source install, update from the same source until a stable release supports pairing codes.
+Pairing code sessions skip background update checks. Run `kitedock update --check` to check for a stable release manually.
 
 From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Stop the old share with Ctrl+C and start it again to use the new code. Arrange a backup connection before stopping your only remote link.
 

@@ -25,10 +25,10 @@
 
 下面以局域网为例。**默认 HTTP 不加密，仅限可信局域网。** 持有访问密码的人可操作所有配对设备。不要将端口暴露到公网。已配对其他服务器的 Mac 切换配对后会停止旧投屏，请先确保有其他访问方式。
 
-1. **启动中继**。推荐 Node.js 24。配对码功能已加入 `main`，npm 0.15.0 尚未包含。在 Mac 安装当前源码版 CLI，运行中继并保留终端。
+1. **启动中继**。推荐 Node.js 24。配对码模式需要 KiteDock 0.16.0 或以上版本。在 Mac 安装 CLI，运行中继并保留终端。
 
    ```sh
-   npm install -g https://github.com/GaryChangCN/kitedock/archive/refs/heads/main.tar.gz
+   npm install -g kitedock@latest
    kitedock relay pairing
    ```
 

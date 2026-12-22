@@ -25,10 +25,10 @@ Already have an OAuth relay? [Pair directly](#existing-public-relay). Pairing co
 
 This example uses a LAN. **Trusted networks only.** Default HTTP traffic is unencrypted. Anyone with the password can operate every paired device. Never expose the LAN port to the internet. Switching an existing Mac pairing stops its previous shares. Arrange another way to reach it first.
 
-1. **Start the relay.** We recommend Node.js 24. Pairing code support is on `main` and is not in npm 0.15.0. Install the current source build on the Mac, then keep the relay terminal open.
+1. **Start the relay.** We recommend Node.js 24. Pairing code mode requires KiteDock 0.16.0 or later. Install the CLI on the Mac, then keep the relay terminal open.
 
    ```sh
-   npm install -g https://github.com/GaryChangCN/kitedock/archive/refs/heads/main.tar.gz
+   npm install -g kitedock@latest
    kitedock relay pairing
    ```
 

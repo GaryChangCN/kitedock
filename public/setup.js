@@ -94,12 +94,8 @@ export function setupGuide(root, { back, finish }) {
     status = find('[role="status"]');
   const login = loginCommand(location.origin, pairing);
   find(".install").append(
-    pairing ? "使用支持配对码的 CLI。已安装可跳过此步。" : "",
-    command(
-      pairing
-        ? "npm install -g https://github.com/GaryChangCN/kitedock/archive/refs/heads/main.tar.gz"
-        : "npm install -g kitedock --registry=https://registry.npmjs.org",
-    ),
+    pairing ? "配对码模式需要 CLI 0.16.0 或以上版本。已安装可跳过此步。" : "",
+    command("npm install -g kitedock@latest --registry=https://registry.npmjs.org"),
   );
   find(".login").append(
     login ? command(login) : "请通过 HTTPS 打开本站后获取登录命令。",

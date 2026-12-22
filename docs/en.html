@@ -110,10 +110,10 @@
       <h2>Start casting in three steps.</h2>
       <div class="setup">
         <ol>
-          <li><h3>Deploy your relay</h3><p>Use Docker Compose on a NAS or cloud server. Configure HTTPS, Microsoft sign-in and the account allowlist.</p>
+          <li><h3>Deploy your relay</h3><p>Use <a href="https://github.com/GaryChangCN/kitedock/blob/main/guides/lan.en.md">pairing codes</a> on a trusted LAN. For public access, we recommend HTTPS and Microsoft OAuth with separate accounts.</p>
             <div class="links"><a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#deploy-on-a-nas">NAS guide <svg><use href="#out"/></svg></a><a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#deploy-on-a-server">Server guide <svg><use href="#out"/></svg></a></div></li>
-          <li><h3>Pair your Mac and start casting</h3><p>Install Node.js 22 or later. Replace the example domain with your relay hostname. Choose an app and run the commands shown here.</p></li>
-          <li><h3>Open a browser on another device</h3><p>Sign in to your relay with the same Microsoft account. Choose the Mac, app and stream, then start the session.</p></li>
+          <li><h3>Pair your Mac and start casting</h3><p>We recommend Node.js 24. Use your relay URL, including the scheme and port for LAN HTTP. Choose an app and run the commands shown here.</p></li>
+          <li><h3>Open a browser on another device</h3><p>Use your access password or the same Microsoft account. Choose the Mac, app and stream, then start the session.</p></li>
         </ol>
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · Terminal</div>
@@ -132,7 +132,14 @@
         <div class="eyebrow">RELEASES</div>
         <h2 id="changes-title">Changelog</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><span>Latest</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.16.0">v0.16.0</a><span>Latest</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>Start casting with a password and pairing code</h3>
+          <p>Run <code>kitedock relay pairing</code> on a trusted LAN without configuring OAuth. Sign in with a browser password and pair your Mac with an eight-digit, single-use code. Default HTTP is unencrypted. Keep it off the public internet.</p>
+          <p>Pairing also works behind an HTTPS reverse proxy. Microsoft OAuth relays keep their sign-in method and device pairings.</p>
+          <p>The multi-app canvas preserves each window’s aspect ratio. KiteDock now uses AGPL-3.0-only and includes bilingual deployment and usage guides.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>Multiple apps on one infinite canvas</h3>
           <p>Open two or more tabs. Choose Infinite canvas in the toolbar, then Multi-app. Click a window to take control. The blue border shows which window receives input.</p>
           <p>Mix DOM and frame streams. Enable Move to drag the canvas and zoom with the wheel, or pan and pinch with two fingers. Leaving multi-app mode keeps only the selected connection.</p>

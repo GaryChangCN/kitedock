@@ -8,7 +8,7 @@
 
 ## 在 Mac 上启动
 
-需要 Node.js 24，或支持直接加载 [Node SQLite](https://nodejs.org/api/sqlite.html) 的 Node.js 22.13+。配对码功能已进入 main，npm 0.15.0 尚未包含。可在临时目录或独立环境试用，避免更改正在使用的全局 CLI。
+需要 Node.js 24，或支持直接加载 [Node SQLite](https://nodejs.org/api/sqlite.html) 的 Node.js 22.13+。使用 `npm install -g kitedock@latest` 安装 0.16.0 或以上版本，运行 `kitedock relay pairing`。也可以直接运行源码，保留现有全局 CLI。
 
 ```sh
 git clone https://github.com/GaryChangCN/kitedock.git

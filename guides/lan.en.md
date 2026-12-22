@@ -8,7 +8,7 @@ Pairing code mode uses one shared password and a single-use device code. It work
 
 ## Start on a Mac
 
-Use Node.js 24 or a runtime supporting [Node SQLite](https://nodejs.org/api/sqlite.html) without flags, including Node.js 22.13+. Pairing code mode is on main and is not in npm 0.15.0. To avoid replacing a global CLI, run from source.
+Use Node.js 24 or a runtime supporting [Node SQLite](https://nodejs.org/api/sqlite.html) without flags, including Node.js 22.13+. Install KiteDock 0.16.0 or later with `npm install -g kitedock@latest` and run `kitedock relay pairing`. To avoid replacing a global CLI, run from source.
 
 ```sh
 git clone https://github.com/GaryChangCN/kitedock.git
