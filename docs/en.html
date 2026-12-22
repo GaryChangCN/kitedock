@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KiteDock · Screen casting for coding agents</title>
+  <meta name="description" content="Cast Codex, DeepSeek Harness, OpenCode and Antigravity from your Mac to a browser. Check progress and send input through your own relay.">
+  <meta name="theme-color" content="#e4f1ff">
+  <link rel="canonical" href="https://kitedock.garychang.cn/en.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://kitedock.garychang.cn/">
+  <link rel="alternate" hreflang="en" href="https://kitedock.garychang.cn/en.html">
+  <link rel="alternate" hreflang="x-default" href="https://kitedock.garychang.cn/">
+  <meta property="og:url" content="https://kitedock.garychang.cn/en.html">
+  <meta property="og:title" content="KiteDock · Screen casting for coding agents">
+  <meta property="og:description" content="See your coding agents side by side in a browser. Click a window to continue the session on your Mac.">
+  <meta property="og:image" content="https://kitedock.garychang.cn/assets/canvas.png">
+  <link rel="icon" href="assets/kite.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.58.1.8-.25.8-.56v-2.17c-3.26.7-3.95-1.37-3.95-1.37-.53-1.35-1.3-1.7-1.3-1.7-1.06-.73.08-.72.08-.72 1.18.09 1.8 1.21 1.8 1.21 1.05 1.8 2.75 1.28 3.42.98.11-.76.41-1.28.75-1.57-2.6-.29-5.34-1.3-5.34-5.79 0-1.28.46-2.33 1.21-3.15-.13-.3-.53-1.49.12-3.11 0 0 .99-.32 3.22 1.2a11 11 0 0 1 5.86 0c2.23-1.52 3.22-1.2 3.22-1.2.65 1.62.25 2.81.12 3.11.76.82 1.21 1.87 1.21 3.15 0 4.5-2.74 5.49-5.35 5.78.42.36.8 1.08.8 2.17v3.18c0 .31.21.67.8.56A11.7 11.7 0 0 0 12 .6Z"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4 13 5 5 11-12"/></symbol>
+    <symbol id="canvas" viewBox="0 0 24 24"><rect x="2" y="5" width="9" height="14" rx="2"/><rect x="13" y="5" width="9" height="14" rx="2"/><path d="M2 9h9m2 0h9"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17v4m-5 0h10"/></symbol>
+    <symbol id="laptop" viewBox="0 0 24 24"><path d="M4 16V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10M2 16h20v1a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z"/></symbol>
+    <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5.5 9h.1M10 9h.1m4.1 0h.1m4.2 0h.1M5.5 12h.1m4.4 0h.1m4.1 0h.1m4.2 0h.1M9 15.5h6"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3a9.1 9.1 0 1 0 10.8 11Z"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
+  </svg>
+  <div class="sky" aria-hidden="true"><img src="assets/flight.svg" alt=""></div>
+  <header>
+    <a class="brand" href="en.html"><img src="assets/kite.svg" alt="" width="39" height="39">Kite<span>Dock</span></a>
+    <nav id="nav" aria-label="Main navigation">
+      <a href="#tour">Tour</a>
+      <a href="#compare">Compare</a>
+      <a href="#start">Get started</a>
+      <a href="#changelog">Changelog</a>
+      <a href="#todo">Roadmap</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="language" lang="zh-CN" hreflang="zh-CN" href="./">中文</a>
+    <a class="repo" href="https://github.com/GaryChangCN/kitedock"><svg><use href="#github"/></svg>GitHub<svg class="small"><use href="#out"/></svg></a>
+    <button class="menu" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg><use href="#menu"/></svg></button>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <h1 id="headline">Cast your <span>coding agents<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
+      <p>Cast app windows from your Mac to a browser. Check progress and keep chatting.<br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>OpenCode</b> · <b>Antigravity</b></p>
+      <div class="actions">
+        <a class="primary" href="#start">Get started <svg><use href="#arrow"/></svg></a>
+        <button class="install copy" title="Copy the Mac client installation command" aria-label="Copy the Mac client installation command"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
+      </div>
+    </section>
+    <section id="tour" class="tour" aria-label="Tour">
+      <div class="glass">
+        <div class="window">
+          <div class="bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <button class="prev" aria-label="Previous image"><svg><use href="#left"/></svg></button>
+            <button class="next" aria-label="Next image"><svg><use href="#left"/></svg></button>
+            <span class="address"><svg><use href="#lock"/></svg>kite.example.org</span>
+            <button class="expand" aria-label="Enlarge the screenshot"><svg><use href="#expand"/></svg></button>
+          </div>
+          <button class="photo" aria-label="View full image"><img src="assets/canvas.png" width="2480" height="1548" alt="Codex shows a weather card layout beside a temperature conversion in DeepSeek Harness. The blue border marks the active window." fetchpriority="high"></button>
+        </div>
+      </div>
+      <div class="switcher" role="group" aria-label="Choose a screenshot">
+        <button aria-pressed="true" data-file="canvas" data-desc="View Codex and DeepSeek Harness side by side. Click a window to send input to it."><svg><use href="#canvas"/></svg>Canvas</button>
+        <button aria-pressed="false" data-file="codex" data-desc="Review a Codex conversation and file changes from your browser."><svg><use href="#screen"/></svg>Session</button>
+        <button aria-pressed="false" data-file="device" data-desc="Choose an online Mac, an app and a DOM or frame stream."><svg><use href="#laptop"/></svg>Devices</button>
+        <button aria-pressed="false" data-file="input" data-desc="Compose a draft with Pinyin. Insert the text and send Enter separately."><svg><use href="#keyboard"/></svg>Pinyin</button>
+        <button aria-pressed="false" data-file="guide" data-desc="Copy the selected app’s launch command from the setup guide in dark mode."><svg><use href="#moon"/></svg>Setup</button>
+      </div>
+      <p class="caption" aria-live="polite">View Codex and DeepSeek Harness side by side. Click a window to send input to it.</p>
+      <p class="note">The canvas shows the real Codex and DeepSeek Harness desktop apps with scripted demo conversations. The device and browser frame are illustrative.</p>
+    </section>
+    <section id="compare" class="section">
+      <div class="eyebrow">How it works</div>
+      <h2>Cast only the windows you choose.</h2>
+      <p class="intro">Compare a layout in Codex with code in DeepSeek Harness. Click either window to continue that conversation.</p>
+      <div class="compare">
+        <div class="column">
+          <svg><use href="#screen"/></svg><h3>Remote desktop</h3>
+          <p>See the whole desktop and switch between the editor, terminal, other apps and system settings.</p>
+          <span>For working across a computer</span>
+        </div>
+        <div class="column focus">
+          <img src="assets/kite.svg" width="34" height="34" alt=""><h3>KiteDock</h3>
+          <p>See the selected windows in a browser. Clicks and typing go to the original session. Your files, dependencies and sign-ins stay on your Mac.</p>
+          <span>For working with active agents</span>
+        </div>
+        <div class="column">
+          <svg viewBox="0 0 24 24"><path d="M6 19a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 8a5.5 5.5 0 0 1 0 11Z"/></svg><h3>Cloud workspace</h3>
+          <p>Run your project on a separate machine when you need more compute or want work to continue while your Mac sleeps.</p>
+          <span>For running projects in the cloud</span>
+        </div>
+      </div>
+    </section>
+    <section id="start" class="section">
+      <div class="eyebrow">Get started</div>
+      <h2>Start casting in three steps.</h2>
+      <div class="setup">
+        <ol>
+          <li><h3>Deploy your relay</h3><p>Use Docker Compose on a NAS or cloud server. Configure HTTPS, Microsoft sign-in and the account allowlist.</p>
+            <div class="links"><a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#deploy-on-a-nas">NAS guide <svg><use href="#out"/></svg></a><a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#deploy-on-a-server">Server guide <svg><use href="#out"/></svg></a></div></li>
+          <li><h3>Pair your Mac and start casting</h3><p>Install Node.js 22 or later. Replace the example domain with your relay hostname. Choose an app and run the commands shown here.</p></li>
+          <li><h3>Open a browser on another device</h3><p>Sign in to your relay with the same Microsoft account. Choose the Mac, app and stream, then start the session.</p></li>
+        </ol>
+        <div class="terminal">
+          <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · Terminal</div>
+          <div class="choices" role="group" aria-label="Select an app to cast"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
+          <p class="requirements" aria-live="polite">Save your work first. The command starts Codex or restarts it if local debugging is off.</p>
+          <div class="cmd"><span>Install the client</span><code>npm i -g kitedock</code><button class="copy" aria-label="Copy install command"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>Pair once</span><code>kitedock device login kite.example.org</code><button class="copy" aria-label="Copy pairing example"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd" hidden><span>Open the standalone desktop app</span><code id="launch"></code><button class="copy" aria-label="Copy launch command"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>Keep this running. Press Ctrl+C to stop.</span><code id="share">kitedock control codex</code><button class="copy" aria-label="Copy casting command"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>Optional · Check pairing, ports and windows</span><code>kitedock status</code><button class="copy" aria-label="Copy status command"><svg><use href="#copy"/></svg></button></div>
+        </div>
+      </div>
+    </section>
+    <div class="section updates">
+      <section id="changelog" aria-labelledby="changes-title">
+        <div class="eyebrow">RELEASES</div>
+        <h2 id="changes-title">Changelog</h2>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><span>Latest</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>Multiple apps on one infinite canvas</h3>
+          <p>Open two or more tabs. Choose Infinite canvas in the toolbar, then Multi-app. Click a window to take control. The blue border shows which window receives input.</p>
+          <p>Mix DOM and frame streams. Enable Move to drag the canvas and zoom with the wheel, or pan and pinch with two fingers. Leaving multi-app mode keeps only the selected connection.</p>
+          <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>View the multi-app screenshot</a>
+          <p><b>Remote editing</b> DOM streams show the caret and selection in text fields and rich editors. Long-press to select a word or drag to extend. The toolbar supports select all, copy, cut, paste, undo and redo.</p>
+          <p><b>Clipboard and drafts</b> Copy and paste use the Mac clipboard. Preview its latest text and copy it locally or insert it into a draft. Unchanged drafts clear only after the Mac confirms insertion.</p>
+          <p><b>Devices</b> Updated icons for Codex, DeepSeek Harness and OpenCode. Removing an offline device keeps its pairing. It reappears when it reconnects.</p>
+          <p>Upgrade both the relay and the Mac client. Restart sharing and refresh the browser.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>Grouped commands and offline device cleanup</h3>
+          <p>Run <code>kitedock control codex dsh</code> to share multiple apps and <code>kitedock device</code> to manage pairing. Older commands still work.</p>
+          <p>Upgrade older clients with npm once. Then use <code>kitedock update</code>. Removing an offline Mac keeps it paired. It returns when it reconnects.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.13.0">v0.13.0</a><time datetime="2026-12-22">2026.12.22</time></div>
+          <h3>Remote clipboard, canvas and saved tabs</h3>
+          <p>Copy and paste on your Mac. Preview the latest clipboard text and edit it in a draft. Upgrade both ends and restart sharing.</p>
+          <p>Pan and zoom one window with a mouse or two fingers. Tabs survive a refresh. Only the selected tab connects by default.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.12.0">v0.12.0</a><time datetime="2026-12-21">2026.12.21</time></div>
+          <h3>Web sessions last 30 days</h3>
+          <p>Opening the console, returning to it or interacting renews your session. Sign in once after upgrading. SQLite keeps sessions across relay restarts.</p>
+          <p>Fixed the chat width in DOM streams when the Codex browser sidebar opens, closes or changes size. Update the Mac CLI and restart sharing.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.11.0">v0.11.0</a><time datetime="2026-12-21">2026.12.21</time></div>
+          <h3>Tap to type on mobile</h3>
+          <p>In DOM mode, tap a text field or rich editor to open the keyboard. Pinyin, Backspace and Enter work. Scrolling keeps the keyboard closed.</p>
+          <p>Reconnections restore scroll positions and reduce flicker in the Codex browser sidebar.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://www.npmjs.com/package/kitedock/v/0.10.1">v0.10.1</a><time datetime="2026-12-21">2026.12.21</time></div>
+          <h3>Stop casting and switch servers</h3>
+          <p>Run <code>kitedock stop</code> to stop sharing from another terminal. Switch servers or remove a local pairing even if the previous server is offline.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.10.0">v0.10.0</a><time datetime="2026-12-20">2026.12.20</time></div>
+          <h3>Start casting with one command</h3>
+          <p>KiteDock checks local debugging for Codex and DeepSeek Harness and starts or restarts the app as needed. Run <code>kitedock status</code> to check its status.</p>
+        </article>
+        <div class="links"><a href="https://github.com/GaryChangCN/kitedock/releases">All GitHub releases <svg><use href="#out"/></svg></a></div>
+      </section>
+      <section id="todo" aria-labelledby="todo-title">
+        <div class="eyebrow">UP NEXT</div>
+        <h2 id="todo-title">Roadmap</h2>
+        <p>These features are planned. No release dates are set.</p>
+        <article>
+          <h3>Native Mac dialogs</h3>
+          <p>Choose files, open folders and set save locations in native dialogs opened by a shared app.</p>
+        </article>
+        <article>
+          <h3>Cross-device clipboard</h3>
+          <p>Write local text directly to the Mac clipboard. Today you can paste into a draft and insert it into the remote editor.</p>
+        </article>
+      </section>
+    </div>
+    <section id="faq" class="section">
+      <div><div class="eyebrow">Before you start</div><h2>FAQ</h2></div>
+      <div class="questions">
+        <details open><summary>Can I connect while the Mac is asleep?</summary><p>The Mac must be awake and online, with the app and KiteDock running. Closing the lid usually puts it to sleep.</p></details>
+        <details><summary>How does this differ from syncing a chat?</summary><p>KiteDock shows the app’s main window. You can switch conversations, expand file changes and confirm actions. Separate windows and system dialogs may be missing.</p></details>
+        <details><summary>Which stream should I use?</summary><p>OpenCode and standalone Antigravity use frames. For Codex and DeepSeek Harness, start with DOM mode to read code and select text. Switch to frames for images, animation or layout issues.</p></details>
+        <details><summary>What can someone with access do?</summary><p>A viewer can read a shared window, type and approve requests, which may grant access to files and commands. Only authorize trusted accounts. <a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#security-and-revocation">Security and revocation ↗</a></p></details>
+        <details><summary>Do I need port forwarding? Where does traffic go?</summary><p>The Mac connects out to your relay over WSS, and the browser connects there too. No inbound port is needed on the Mac. The relay authenticates users and forwards screen content and input, so run it on a trusted host.</p></details>
+        <details><summary>Can I connect directly from this website?</summary><p>This is the project website. Deploy your own relay and sign in there. The controller only needs a browser. OpenCode and Antigravity require version 0.9.0 or newer on both ends.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="en.html"><img src="assets/kite.svg" width="30" height="30" alt="">Kite<span>Dock</span></a>
+    <a href="https://github.com/GaryChangCN/kitedock/blob/main/LICENSE">AGPL-3.0</a>
+    <a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md">Docs</a>
+    <a href="https://www.npmjs.com/package/kitedock">npm</a>
+    <a href="https://github.com/GaryChangCN/kitedock">GitHub <svg><use href="#out"/></svg></a>
+  </footer>
+  <dialog aria-label="Screenshot viewer">
+    <div class="viewer"><div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><button class="prev" aria-label="Previous image"><svg><use href="#left"/></svg></button><button class="next" aria-label="Next image"><svg><use href="#left"/></svg></button><span class="address"></span><button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+    <div class="zoom"><img alt=""></div></div>
+  </dialog>
+  <div class="toast" role="status"></div>
+</body>
+</html>

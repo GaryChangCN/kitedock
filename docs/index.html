@@ -3,14 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KiteDock 鸢坞 · 你的 AI 编程遥控器</title>
-  <meta name="description" content="用浏览器遥控 Mac 上正在运行的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。回到原来的会话，查看进度、补充需求、确认操作。中继可自行部署到 NAS 或云服务器。">
+  <title>KiteDock 鸢坞 · Coding Agent 投屏器</title>
+  <meta name="description" content="把 Mac 上的 Codex、DeepSeek Harness、OpenCode 和 Antigravity 窗口投到浏览器。在一张画布上查看进度、输入指令、确认改动。中继可自行部署。">
   <meta name="theme-color" content="#e4f1ff">
   <link rel="canonical" href="https://kitedock.garychang.cn/">
+  <link rel="alternate" hreflang="zh-CN" href="https://kitedock.garychang.cn/">
+  <link rel="alternate" hreflang="en" href="https://kitedock.garychang.cn/en.html">
+  <link rel="alternate" hreflang="x-default" href="https://kitedock.garychang.cn/">
   <meta property="og:url" content="https://kitedock.garychang.cn/">
-  <meta property="og:title" content="KiteDock · 你的 AI 编程遥控器">
-  <meta property="og:description" content="人离开电脑，也能在浏览器里接着操作 Mac 上的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。">
-  <meta property="og:image" content="https://kitedock.garychang.cn/assets/readme.png">
+  <meta property="og:title" content="KiteDock · Coding Agent 投屏器">
+  <meta property="og:description" content="把 Mac 上的 Coding Agent 窗口投到浏览器，在同一张画布上查看进度、输入指令和确认改动。">
+  <meta property="og:image" content="https://kitedock.garychang.cn/assets/canvas.png">
   <link rel="icon" href="assets/kite.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -44,13 +47,14 @@
       <a href="#todo">待办</a>
       <a href="#faq">常见问题</a>
     </nav>
+    <a class="language" lang="en" hreflang="en" href="en.html">English</a>
     <a class="repo" href="https://github.com/GaryChangCN/kitedock"><svg><use href="#github"/></svg>GitHub<svg class="small"><use href="#out"/></svg></a>
     <button class="menu" aria-label="导航菜单" aria-controls="nav" aria-expanded="false"><svg><use href="#menu"/></svg></button>
   </header>
   <main>
     <section class="hero" aria-labelledby="headline">
-      <h1 id="headline">你的 AI 编程<span>遥控器<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
-      <p>用浏览器接着操作 Mac 上的 AI 编程工具，回到原来的会话。<br><b>Codex</b> · <b>DeepSeek Harness</b> · <b>OpenCode</b> · <b>Antigravity</b></p>
+      <h1 id="headline">Coding Agent <span>投屏器<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
+      <p><span>把 Mac 上的应用窗口投到浏览器，</span><span>随时查看进度、接着对话。</span><br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>OpenCode</b> · <b>Antigravity</b></p>
       <div class="actions">
         <a class="primary" href="#start">快速开始 <svg><use href="#arrow"/></svg></a>
         <button class="install copy" title="复制 Mac 客户端安装命令" aria-label="复制 Mac 客户端安装命令"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
@@ -77,12 +81,12 @@
         <button aria-pressed="false" data-file="guide" data-desc="深色模式下的启动共享指南，可复制所选应用的启动命令"><svg><use href="#moon"/></svg>共享指南</button>
       </div>
       <p class="caption" aria-live="polite">在无限画布上并排查看 Codex 和 DeepSeek Harness，点击窗口切换控制。</p>
-      <p class="note">设备、项目和对话均为虚构示例。画布中的应用内容和浏览器外框为示意。</p>
+      <p class="note">画布内的两个窗口截自 Codex 和 DeepSeek Harness 桌面版。设备和问答使用预设演示数据，浏览器外框为示意。</p>
     </section>
     <section id="compare" class="section">
       <div class="eyebrow">工作方式</div>
-      <h2>出门前那条对话，接着聊。</h2>
-      <p class="intro">出门后，Codex 改好了两个文件，正在等你确认。打开浏览器，就能在熟悉的应用界面里检查改动，再补一句「先跑测试」。</p>
+      <h2>只投你选中的应用窗口。</h2>
+      <p class="intro">把 Codex 和 DeepSeek Harness 并排投到同一张画布。一边查看界面方案，一边核对代码，点击窗口就能继续对话。</p>
       <div class="compare">
         <div class="column">
           <svg><use href="#screen"/></svg><h3>远程桌面</h3>
@@ -91,8 +95,8 @@
         </div>
         <div class="column focus">
           <img src="assets/kite.svg" width="34" height="34" alt=""><h3>KiteDock</h3>
-          <p>只共享你选中的应用。你点击、输入，Mac 上正在运行的那条会话就会响应。项目、依赖和登录状态都留在原处。</p>
-          <span>适合接着做手头的事</span>
+          <p>浏览器显示所选应用的主窗口，点击和输入直接传回原会话。项目、依赖和登录状态都留在 Mac 上。</p>
+          <span>适合查看和操作正在运行的 Agent</span>
         </div>
         <div class="column">
           <svg viewBox="0 0 24 24"><path d="M6 19a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 8a5.5 5.5 0 0 1 0 11Z"/></svg><h3>云端开发环境</h3>
@@ -103,12 +107,12 @@
     </section>
     <section id="start" class="section">
       <div class="eyebrow">快速开始</div>
-      <h2>搭好中继，用浏览器接手。</h2>
+      <h2>三步开始投屏。</h2>
       <div class="setup">
         <ol>
           <li><h3>部署自己的中继</h3><p>用 Docker Compose 部署到 NAS 或云服务器，配置 HTTPS、Microsoft 登录和账号白名单。</p>
             <div class="links"><a href="https://github.com/GaryChangCN/kitedock#在-nas-部署">NAS 指南 <svg><use href="#out"/></svg></a><a href="https://github.com/GaryChangCN/kitedock#独立服务器部署">云服务器指南 <svg><use href="#out"/></svg></a></div></li>
-          <li><h3>在 Mac 上配对并启动共享</h3><p>需要 Node.js 22 或更高版本。把示例域名换成你的中继域名。选择要共享的应用，按提示启动并共享窗口。</p></li>
+          <li><h3>在 Mac 上配对并开始投屏</h3><p>需要 Node.js 22 或更高版本。把示例域名换成你的中继域名。选择要共享的应用，按提示启动并共享窗口。</p></li>
           <li><h3>从另一台设备打开浏览器</h3><p>访问自己的中继网址，用同一个 Microsoft 账号登录。选择电脑、应用和通道，点击「开始控制」。</p></li>
         </ol>
         <div class="terminal">
@@ -130,9 +134,9 @@
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.15.0">v0.15.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>把多个应用放在同一张无限画布上</h3>
-          <p>一边看 Codex 改界面，一边看 DeepSeek Harness 跑测试。打开两个或更多桌面标签，点控制栏的「无限画布」，再点「多应用」。点击窗口切换控制，蓝框标出当前接收输入的应用。</p>
+          <p>打开两个或更多桌面标签，点控制栏的「无限画布」，再点「多应用」。点击窗口切换控制，蓝框标出当前接收输入的应用。</p>
           <p>DOM 流和画面流可以并排显示。点「移动」后拖动画布、滚轮缩放，触屏可用双指平移和缩放。退出多应用模式后，只保留当前连接。</p>
-          <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>查看多应用画布示意图</a>
+          <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>查看多应用画布截图</a>
           <p><b>远端编辑</b>　DOM 流显示输入框和富文本编辑区的光标、选区。手机长按可选词，拖动可选取一段文字。控制栏支持全选、复制、剪切、粘贴、撤销和重做。</p>
           <p><b>剪贴板与草稿</b>　复制和粘贴默认使用被控 Mac 的剪贴板。点「查看最新文本」后，可选「复制到本机」或「插入草稿」。远端确认插入后才会清空未改动的草稿。</p>
           <p><b>设备管理</b>　更新了 Codex、DeepSeek Harness 和 OpenCode 的图标。删除离线设备会保留配对，设备重新上线时自动显示。</p>
@@ -202,7 +206,7 @@
   </main>
   <footer>
     <a class="brand" href="./"><img src="assets/kite.svg" width="30" height="30" alt="">Kite<span>Dock</span></a>
-    <span>鸢坞</span>
+    <a href="https://github.com/GaryChangCN/kitedock/blob/main/LICENSE">AGPL-3.0</a>
     <a href="https://github.com/GaryChangCN/kitedock#readme">使用文档</a>
     <a href="https://www.npmjs.com/package/kitedock">npm</a>
     <a href="https://github.com/GaryChangCN/kitedock">GitHub <svg><use href="#out"/></svg></a>

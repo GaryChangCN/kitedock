@@ -1,5 +1,12 @@
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
+const english = document.documentElement.lang === "en";
+const language = $(".language");
+function linkSection() {
+  if (language) language.hash = location.hash;
+}
+linkSection();
+window.addEventListener("hashchange", linkSection);
 const menu = $(".menu");
 function toggleNav(open) {
   $("#nav").classList.toggle("open", open);
@@ -72,9 +79,16 @@ for (const button of targets) {
     select(targets, button);
     const id = button.dataset.app;
     const native = id === "opencode" || id === "antigravity";
-    $(".requirements").textContent = native
-      ? "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。为终端开启屏幕录制和辅助功能权限，重启终端，每款应用只留一个可见主窗口。"
-      : "请先保存工作。共享命令会自动启动 " + button.textContent + "，若已运行但未开启本地调试，会自动退出并重启。";
+    const app = button.textContent;
+    if (native) {
+      $(".requirements").textContent = english
+        ? "Standalone app, frame streaming only. Use macOS 14+ and Xcode Command Line Tools. Grant your terminal Screen Recording and Accessibility, restart it and keep one visible main window per app."
+        : "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。为终端开启屏幕录制和辅助功能权限，重启终端，每款应用只留一个可见主窗口。";
+    } else {
+      $(".requirements").textContent = english
+        ? `Save your work first. The command starts ${app} or restarts it if local debugging is off.`
+        : `请先保存工作。共享命令会自动启动 ${app}，若已运行但未开启本地调试，会自动退出并重启。`;
+    }
     $("#launch").closest(".cmd").hidden = !native;
     $("#launch").textContent = native ? "open -a " + button.textContent : "";
     $("#share").textContent = "kitedock control " + id;
@@ -90,14 +104,14 @@ for (const button of all(".copy")) {
       await navigator.clipboard.writeText(code.textContent);
       icon.setAttribute("href", "#tick");
       setTimeout(() => icon.setAttribute("href", "#copy"), 1800);
-      toast.textContent = button.matches(".install") ? "已复制 Mac 客户端安装命令" : "已复制命令";
+      toast.textContent = english ? "Command copied" : "已复制命令";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(code);
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      toast.textContent = "已选中命令，请手动复制";
+      toast.textContent = english ? "Command selected. Copy it manually." : "已选中命令，请手动复制";
     }
     toast.classList.add("visible");
     clearTimeout(timer);
