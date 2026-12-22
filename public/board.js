@@ -151,25 +151,58 @@ export function bindBoard(view, surface, cancelTouch, changed) {
   };
 }
 
-// Choose the largest equal-sized desktop previews that fit at 100%.
-// Reserve room for the caption, gutters and the floating controls.
-export function boardGrid(width, height, count) {
-  let best;
-  for (let columns = 1; columns <= count; columns++) {
-    const rows = Math.ceil(count / columns);
-    const w = (width - 12 * (columns - 1)) / columns;
-    const h = (height - 12 * (rows - 1)) / rows - 30;
-    const size = Math.min(w, h * 1.6);
-    if (!best || size > best.size) best = { columns, rows, size };
+// At a common display height, each window consumes its own aspect ratio
+// in units of height. Choose the largest such height that fits every row.
+export function boardGrid(width, height, windows) {
+  const gap = 12,
+    header = 30;
+  const ratios = windows.map(
+    ({ width, height }) =>
+      width > 0 && height > 0 && Number.isFinite(width / height)
+        ? width / height
+        : 1.6, // Placeholder until the first frame arrives.
+  );
+  let columns = 1,
+    size = 0;
+  for (let count = 1; count <= windows.length; count++) {
+    const rows = Math.ceil(windows.length / count);
+    let limit = (height - gap * (rows - 1)) / rows - header;
+    for (let i = 0; i < ratios.length; i += count) {
+      const row = ratios.slice(i, i + count);
+      limit = Math.min(
+        limit,
+        (width - gap * (row.length - 1)) / row.reduce((a, b) => a + b),
+      );
+    }
+    if (limit > size) {
+      size = limit;
+      columns = count;
+    }
   }
-  const { columns, rows } = best;
-  const cellWidth = Math.max(100, Math.floor(best.size));
-  const cellHeight = Math.floor(cellWidth / 1.6);
+  size = Math.max(1, Math.floor(size));
+  const cells = [];
+  let span = 0;
+  for (let i = 0; i < ratios.length; i += columns) {
+    const row = ratios.slice(i, i + columns).map((ratio) => ratio * size);
+    const used = row.reduce((a, b) => a + b) + gap * (row.length - 1);
+    span = Math.max(span, used);
+    let x = -used / 2;
+    for (const w of row) {
+      cells.push({
+        x,
+        y: (i / columns) * (size + gap + header),
+        width: w,
+        height: size,
+      });
+      x += w + gap;
+    }
+  }
+  for (const cell of cells) cell.x += span / 2;
+  const rows = Math.ceil(cells.length / columns);
   return {
     columns,
-    cellWidth,
-    cellHeight,
-    width: columns * cellWidth + (columns - 1) * 12,
-    height: rows * (cellHeight + 30) + (rows - 1) * 12,
+    cells,
+    width: span,
+    height: rows * (size + header) + Math.max(0, rows - 1) * gap,
   };
 }

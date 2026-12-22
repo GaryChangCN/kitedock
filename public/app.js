@@ -392,8 +392,8 @@ function sizeTile(tile, maxWidth, maxHeight) {
     actual && !board.enabled
       ? 1
       : Math.min(maxWidth / width, maxHeight / height);
-  const w = Math.round(width * scale),
-    h = Math.round(height * scale);
+  const w = multiple ? maxWidth : Math.round(width * scale),
+    h = multiple ? maxHeight : Math.round(height * scale);
   surface.style.width = w + "px";
   surface.style.height = h + "px";
   frame.style.width = width + "px";
@@ -409,12 +409,19 @@ function fit() {
     plane.style.width = plane.style.height = "";
     return sizeTile(active, w, h);
   }
-  const grid = boardGrid(w - 16, h - 84, tiles.size);
-  plane.style.setProperty("--columns", grid.columns);
+  const windows = [...tabs.keys()].map((id) => tiles.get(id)).filter(Boolean);
+  const grid = boardGrid(w - 16, h - 84, windows);
   plane.style.width = grid.width + "px";
   plane.style.height = grid.height + "px";
-  for (const tile of tiles.values())
-    sizeTile(tile, grid.cellWidth, grid.cellHeight);
+  windows.forEach((tile, i) => {
+    const cell = grid.cells[i];
+    const style = tile.node.style;
+    style.setProperty("--left", cell.x + "px");
+    style.setProperty("--top", cell.y + "px");
+    style.setProperty("--width", cell.width + "px");
+    style.setProperty("--height", cell.height + "px");
+    sizeTile(tile, cell.width, cell.height);
+  });
 }
 function removeTile(tile) {
   tiles.delete(tabId(tile.tab));
@@ -427,11 +434,6 @@ function syncTiles() {
   if (!multiple) return;
   if (tabs.size < 2) return setMultiple(false);
   for (const [id, tile] of tiles) if (!tabs.has(id)) removeTile(tile);
-  let order = 0;
-  for (const id of tabs.keys()) {
-    const tile = tiles.get(id);
-    if (tile) tile.node.style.order = order++;
-  }
   fit();
 }
 function mountTile(tab) {
@@ -464,7 +466,6 @@ function setMultiple(value) {
   } else {
     for (const tile of tiles.values()) removeTile(tile);
     active.caption.hidden = true;
-    active.node.style.order = "";
   }
   if (board.enabled) board.reset();
 }

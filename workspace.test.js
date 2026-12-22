@@ -99,26 +99,62 @@ test("failed or oversized clipboard reads expose no partial content", async () =
 });
 
 test("board fits all windows side by side on desktop and stacks them on mobile", () => {
-  assert.equal(boardGrid(1400, 760, 2).columns, 2);
-  assert.equal(boardGrid(350, 650, 2).columns, 1);
-  assert.equal(boardGrid(1400, 760, 4).columns, 2);
+  const screens = (n) =>
+    Array.from({ length: n }, () => ({ width: 1280, height: 800 }));
+  assert.equal(boardGrid(1400, 760, screens(2)).columns, 2);
+  assert.equal(boardGrid(350, 650, screens(2)).columns, 1);
+  assert.equal(boardGrid(1400, 760, screens(4)).columns, 2);
   for (const [w, h] of [
     [350, 650],
     [1400, 760],
     [650, 300],
   ]) {
     for (let n = 2; n <= 6; n++) {
-      const { width, height, columns, cellWidth, cellHeight } = boardGrid(
-        w,
-        h,
-        n,
-      );
+      const { width, height, cells } = boardGrid(w, h, screens(n));
       assert.ok(width <= w && height <= h);
-      assert.equal(width, columns * cellWidth + (columns - 1) * 12);
-      const rows = Math.ceil(n / columns);
-      assert.equal(height, rows * (cellHeight + 30) + (rows - 1) * 12);
+      assert.equal(cells.length, n);
+      for (const cell of cells) {
+        assert.ok(cell.x >= -1e-6 && cell.x + cell.width <= width + 1e-6);
+        assert.ok(cell.y >= 0 && cell.y + cell.height + 30 <= height);
+      }
     }
   }
+});
+
+test("board uses source aspect ratios and centers incomplete rows after resizing", () => {
+  const windows = [
+    { width: 872, height: 660 },
+    { width: 1080, height: 686 },
+    { width: 420, height: 780 },
+  ];
+  for (const [w, h] of [
+    [1212, 626],
+    [358, 620],
+    [880, 360],
+  ]) {
+    const { cells, width, height } = boardGrid(w, h, windows);
+    assert.ok(width <= w + 1e-6 && height <= h);
+    for (const [i, cell] of cells.entries()) {
+      assert.ok(
+        Math.abs(
+          cell.width / cell.height - windows[i].width / windows[i].height,
+        ) < 1e-6,
+      );
+      for (const prior of cells.slice(0, i)) {
+        assert.ok(
+          prior.x + prior.width + 12 <= cell.x + 1e-6 ||
+            prior.y + prior.height + 42 <= cell.y,
+        );
+      }
+    }
+    const last = cells.at(-1);
+    if (last.y !== cells.at(-2).y)
+      assert.ok(Math.abs(2 * last.x + last.width - width) < 1e-6);
+  }
+  const pending = boardGrid(1212, 626, [windows[0], {}]);
+  const loaded = boardGrid(1212, 626, windows.slice(0, 2));
+  assert.notEqual(pending.cells[1].width, loaded.cells[1].width);
+  assert.ok(loaded.cells[0].width < loaded.cells[1].width);
 });
 
 test("removing an offline device in management preserves other desktops and accounts", () => {
