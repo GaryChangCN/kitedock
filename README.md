@@ -2,11 +2,22 @@
 
 **你的 AI 编程遥控器**。从浏览器接着操作 Mac 上正在运行的 Codex、DeepSeek Harness、OpenCode 和 Antigravity。
 
-[官网](https://kitedock.garychang.cn/) · [界面实拍](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [更新日志](https://kitedock.garychang.cn/#changelog) · [待办清单](TODO.md) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
+[官网](https://kitedock.garychang.cn/) · [界面演示](https://kitedock.garychang.cn/#tour) · [快速开始](https://kitedock.garychang.cn/#start) · [更新日志](https://kitedock.garychang.cn/#changelog) · [待办清单](TODO.md) · [npm](https://www.npmjs.com/package/kitedock) · [安全与撤销](#安全与撤销)
+
+**多应用无限画布**让你一边看 Codex 改界面，一边看 DeepSeek Harness 跑测试。点击窗口就能切换控制，蓝框标出当前接收输入的应用。
+
+[![KiteDock 多应用无限画布示意图，左侧 Codex 展示天气卡片，右侧 DeepSeek Harness 检查温度换算](docs/assets/canvas.png)](https://kitedock.garychang.cn/#tour)
+
+*图中的设备、项目和对话均为虚构示例。*
+
+<details>
+<summary>查看单应用示例 · Codex 对话和文件变更</summary>
 
 [![KiteDock 远程会话实拍，浏览器中显示 Codex 的对话和文件变更](docs/assets/readme.png)](https://kitedock.garychang.cn/#tour)
 
 *截图来自 KiteDock 实际界面，使用演示设备、项目和对话。浏览器外框和示例地址为展示而绘制。*
+
+</details>
 
 ## 和其他远程工具有什么区别？
 
@@ -14,10 +25,10 @@
 
 | 场景 | 适合的方式 |
 | --- | --- |
-| 切换多个桌面应用、操作系统设置 | 远程桌面 |
+| 操作整个桌面、调整系统设置 | 远程桌面 |
 | 在另一台机器上运行代码，让任务独立于本机 | 云端开发环境 |
 | 只收发消息和查看回复 | 对话同步工具 |
-| **直接点击原应用里的按钮、切换会话、查看变更** | **KiteDock，按应用共享主窗口** |
+| **并排查看多个编程应用、切换会话、确认变更** | **KiteDock，按应用共享主窗口** |
 
 项目、依赖和会话仍在原来的 Mac 上。读文字可用 DOM 增量流，看图或遇到布局不完整时可以切换 WebP / PNG 画面流。两种通道都支持中文输入。独立弹窗和系统界面可能无法显示。
 
@@ -27,6 +38,8 @@
 2. **配对 Mac**。安装 Node.js 22 或更高版本，在中继网页点击「添加电脑」，按指引安装客户端、配对并按应用提示配置权限。详见 [登录和连接电脑](#登录和连接电脑)。
 3. **开始共享**。先保存工作，未开启本地调试的 Codex 或 DeepSeek Harness 会自动重启。在 Mac 的终端运行 `kitedock control codex`、`kitedock control dsh`、`kitedock control opencode` 或 `kitedock control antigravity`。保持电脑唤醒、联网和客户端前台运行。按 Ctrl+C 停止共享。
 4. **浏览器接手**。用同一账号登录自己的中继，选择电脑、应用和通道，点击「开始控制」。
+
+要使用图中的双应用布局，请在第 3 步运行 `kitedock control codex dsh`。在控制页打开第一个应用后，点「＋」添加第二个应用，再点控制栏的「无限画布」和画布下方的「多应用」。
 
 Mac 主动通过出站 WSS 连接中继，无需打洞或在 Mac 的网络上开放入站端口。中继负责账号验证、设备管理和转发连接，可以接触画面和输入内容。请在可信主机上部署。桌面客户端仅转发允许的操作，不向网页开放任意 CDP 指令。
 
