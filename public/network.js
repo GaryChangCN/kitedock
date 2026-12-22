@@ -17,14 +17,15 @@ export function privateIPv4(value) {
   );
 }
 
-export function lanOrigin(value) {
+// Pairing works behind a trusted HTTPS proxy as well as on a private LAN.
+export function pairingOrigin(value) {
   try {
     const url = new URL(value);
     return (
       url.origin === value &&
-      ["http:", "https:"].includes(url.protocol) &&
       url.port !== "0" &&
-      privateIPv4(url.hostname)
+      ((url.protocol === "https:" && /^[a-z0-9.-]+$/.test(url.hostname)) ||
+        (url.protocol === "http:" && privateIPv4(url.hostname)))
     );
   } catch {
     return false;

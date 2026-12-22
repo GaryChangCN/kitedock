@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { WebSocket } from "ws";
 import { settings, random } from "../src/relay/auth.js";
 import { pairing } from "../src/relay/pairing.js";
-import { localPeer } from "../src/relay/lan.js";
+import { localPeer } from "../src/relay/access.js";
 import { relay } from "../relay.js";
 import { origin, authorize } from "../src/cli/login.js";
 import { loginCommand } from "../public/setup.js";
@@ -16,12 +16,12 @@ const password = random();
 const site = "http://192.168.1.60:8080";
 const env = {
   PUBLIC_ORIGIN: site,
-  KITEDOCK_AUTH: "lan",
-  KITEDOCK_LAN_PASSWORD: password,
+  KITEDOCK_AUTH: "pairing",
+  KITEDOCK_ACCESS_PASSWORD: password,
   KITEDOCK_DB: ":memory:",
 };
 
-test("LAN is explicit and accepts only canonical private or loopback addresses", () => {
+test("Pairing is explicit and HTTP requires canonical private or loopback addresses", () => {
   for (const url of [
     site,
     "http://10.0.0.8",
@@ -54,8 +54,8 @@ test("LAN is explicit and accepts only canonical private or loopback addresses",
   for (const patch of [
     { KITEDOCK_AUTH: undefined },
     { KITEDOCK_AUTH: "unknown" },
-    { KITEDOCK_LAN_PASSWORD: "short" },
-    { KITEDOCK_LAN_PASSWORD: "" },
+    { KITEDOCK_ACCESS_PASSWORD: "short" },
+    { KITEDOCK_ACCESS_PASSWORD: "" },
     { KITEDOCK_DB: "" },
     { DEVICE_KEYS: "key" },
     { MICROSOFT_CLIENT_ID: "wrong" },
@@ -130,7 +130,7 @@ async function fixture(t, overrides = {}) {
 test("LAN protects HTML, APIs and pairing, rate limits attempts and has no OAuth entry", async (t) => {
   const { request } = await fixture(t);
   const page = await request("/");
-  assert.match(await page.text(), /局域网登录/);
+  assert.match(await page.text(), /配对码模式/);
   assert.equal(page.headers.has("strict-transport-security"), false);
   for (const path of ["/api/devices", "/api/me", "/app.js", "/index.html"])
     assert.equal((await request(path)).status, 401);
@@ -142,16 +142,16 @@ test("LAN protects HTML, APIs and pairing, rate limits attempts and has no OAuth
   ])
     assert.ok((await request(path)).status >= 400);
   assert.equal(
-    (await request("/auth/lan", { password }, "", "https://other.example"))
+    (await request("/auth/password", { password }, "", "https://other.example"))
       .status,
     403,
   );
   for (let n = 0; n < 10; n++) {
-    const res = await request("/auth/lan", { password: "incorrect" });
+    const res = await request("/auth/password", { password: "incorrect" });
     assert.equal(res.status, 403);
     assert.equal(res.headers.has("set-cookie"), false);
   }
-  assert.equal((await request("/auth/lan", { password })).status, 429);
+  assert.equal((await request("/auth/password", { password })).status, 429);
 });
 
 test(
@@ -192,7 +192,7 @@ test(
         cookie = set.split(";")[0];
       },
     );
-    assert.equal(device.provider, "lan");
+    assert.equal(device.provider, "pairing");
     assert.equal(device.label, "Demo Mac");
     assert.equal(
       (await request("/pair", { code: approval }, cookie)).status,
@@ -203,7 +203,7 @@ test(
       signed.headers.get("content-security-policy"),
       /ws:\/\/192\.168\.1\.60:8080/,
     );
-    assert.match(await signed.text(), /data-auth="lan"/);
+    assert.match(await signed.text(), /data-auth="pairing"/);
     assert.equal((await request("/auth/renew", {}, cookie)).status, 204);
     const agent = dial("/agent", {
       "X-Mirror-Device": device.id,
@@ -221,7 +221,7 @@ test(
       assert.match(error.message, /403/);
     }
     const catalog = await request("/api/devices", null, cookie);
-    assert.equal(catalog.headers.get("X-Mirror-Auth"), "lan");
+    assert.equal(catalog.headers.get("X-Mirror-Auth"), "pairing");
     assert.equal((await catalog.json())[0].id, device.id);
     const viewer = dial(view, { Cookie: cookie, Origin: site });
     await once(viewer, "open");
@@ -230,7 +230,7 @@ test(
     assert.equal((await closed)[0], 4003);
     assert.equal((await request("/api/devices", null, cookie)).status, 401);
     const session = async (request, password) =>
-      (await request("/auth/lan", { password })).headers
+      (await request("/auth/password", { password })).headers
         .get("set-cookie")
         .split(";")[0];
     const old = await session(request, password);
@@ -240,10 +240,13 @@ test(
     const replacement = random();
     const second = await fixture(t, {
       ...options,
-      KITEDOCK_LAN_PASSWORD: replacement,
+      KITEDOCK_ACCESS_PASSWORD: replacement,
     });
     assert.equal((await second.request("/api/me", null, old)).status, 401);
-    assert.equal((await second.request("/auth/lan", { password })).status, 403);
+    assert.equal(
+      (await second.request("/auth/password", { password })).status,
+      403,
+    );
     const fresh = await session(second.request, replacement);
     const list = async () =>
       (await (await second.request("/api/paired", null, fresh)).json()).devices;
@@ -258,6 +261,53 @@ test(
 
 test("LAN behind private HTTPS keeps Secure cookies", async (t) => {
   const { request } = await fixture(t, { PUBLIC_ORIGIN: "https://10.0.0.2" });
-  const res = await request("/auth/lan", { password });
-  assert.match(res.headers.get("set-cookie"), /^__Host-kd_lan=.*; Secure;/);
+  const res = await request("/auth/password", { password });
+  assert.match(res.headers.get("set-cookie"), /^__Host-kd_pairing=.*; Secure;/);
+});
+
+test("pairing is independent of the network and CLI approval stays on the configured HTTPS origin", async (t) => {
+  const site = "https://pair.example.org:9443";
+  const config = settings({ ...env, PUBLIC_ORIGIN: site });
+  assert.equal(config.privateOnly, false);
+  assert.equal(loginCommand(site, true), "kitedock device login " + site);
+  assert.throws(() =>
+    settings({ ...env, KITEDOCK_AUTH: "lan", PUBLIC_ORIGIN: site }),
+  );
+  const { request } = await fixture(t, { PUBLIC_ORIGIN: site });
+  const signed = await request("/auth/password", { password });
+  const cookie = signed.headers.get("set-cookie").split(";")[0];
+  const home = await request("/", null, cookie);
+  assert.match(
+    home.headers.get("content-security-policy"),
+    /wss:\/\/pair\.example\.org:9443/,
+  );
+  assert.equal((await request("/auth/login")).status, 403);
+  const handle = random();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url === site + "/api/cli/begin")
+      return Response.json({
+        provider: "pairing",
+        code: "00334455",
+        handle,
+        expires: 300,
+        verification_uri: "https://other.example",
+      });
+    assert.equal(url, site + "/api/cli/poll");
+    return Response.json({
+      id: "kd_" + "c".repeat(32),
+      key: random(),
+      login: "lan",
+      label: "Desktop",
+    });
+  });
+  const d = await authorize(
+    site,
+    "Desktop",
+    (code, link) => {
+      assert.equal(link, site + "/pair");
+      assert.equal(code, "00334455");
+    },
+    async () => {},
+  );
+  assert.equal(d.provider, "pairing");
 });

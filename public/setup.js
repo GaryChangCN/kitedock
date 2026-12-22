@@ -1,8 +1,9 @@
-import { lanOrigin } from "./network.js";
+import { pairingOrigin } from "./network.js";
 import { applications } from "./apps.js";
 
-export function loginCommand(origin, lan = false) {
-  if (lan) return lanOrigin(origin) ? "kitedock device login " + origin : null;
+export function loginCommand(origin, pairing = false) {
+  if (pairing)
+    return pairingOrigin(origin) ? "kitedock device login " + origin : null;
   if (/^https:\/\/\[[a-f0-9:]+\](:\d+)?$/i.test(origin))
     return "kitedock device login '" + origin + "'";
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return null;
@@ -45,7 +46,7 @@ function command(text) {
 }
 
 export function setupGuide(root, { back, finish }) {
-  const lan = document.documentElement.dataset.auth === "lan";
+  const pairing = document.documentElement.dataset.auth === "pairing";
   root.classList.add("guide");
   root.innerHTML = `
     <div class="guide-title"><h2>添加电脑</h2><button class="back">返回设备</button></div>
@@ -56,7 +57,7 @@ export function setupGuide(root, { back, finish }) {
       <p>在<strong>被控 Mac</strong> 上打开终端，依次运行下方命令。控制端只需浏览器。</p>
       <div><strong>安装客户端</strong> · 需要 Node.js 22 或更高版本<div class="install"></div></div>
       <div><strong>配对到本站</strong><div class="login"></div>
-      ${lan ? '在<a href="/pair" target="_blank" rel="noopener">局域网配对页</a>输入终端显示的 8 位配对码，5 分钟内有效。' : "在微软验证页输入终端显示的一次性代码，用与本站相同的 Microsoft 账号登录。"}只确认自己发起的请求。</div>
+      ${pairing ? '在<a href="/pair" target="_blank" rel="noopener">本站配对页</a>输入终端显示的 8 位配对码，5 分钟内有效。' : "在微软验证页输入终端显示的一次性代码，用与本站相同的 Microsoft 账号登录。"}只确认自己发起的请求。</div>
       <details><summary>怎么区分多台电脑？</summary>
         首次配对会自动取名。配对后可修改下方示例名称，在这台 Mac 上运行改名命令。
         <div class="rename"></div>
@@ -79,7 +80,7 @@ export function setupGuide(root, { back, finish }) {
       </div>
     </div>
     <div class="guide-page" hidden>
-      <div><strong>在控制端打开本站</strong><br>${lan ? "输入中继的访问密码" : "登录同一个 Microsoft 账号"}，在「我的设备」里选择在线电脑，再选择应用。</div>
+      <div><strong>在控制端打开本站</strong><br>${pairing ? "输入中继的访问密码" : "登录同一个 Microsoft 账号"}，在「我的设备」里选择在线电脑，再选择应用。</div>
       <div><strong>选择控制通道</strong><br>阅读和复制文字建议用 DOM 流。图片或预览显示不完整时，切换到画面流。然后点击「开始控制」。</div>
       <div><strong>找不到电脑或应用未就绪？</strong><br>在被控 Mac 上另开终端，运行下方命令查看配对信息、本地调试端口和窗口状态。此命令不会启动或重启应用。</div>
       <div class="status"></div>
@@ -91,11 +92,11 @@ export function setupGuide(root, { back, finish }) {
   const choices = root.querySelectorAll(".scope button");
   const next = find(".next"),
     status = find('[role="status"]');
-  const login = loginCommand(location.origin, lan);
+  const login = loginCommand(location.origin, pairing);
   find(".install").append(
-    lan ? "使用支持局域网配对的 CLI。已安装可跳过此步。" : "",
+    pairing ? "使用支持配对码的 CLI。已安装可跳过此步。" : "",
     command(
-      lan
+      pairing
         ? "npm install -g https://github.com/GaryChangCN/kitedock/archive/refs/heads/main.tar.gz"
         : "npm install -g kitedock --registry=https://registry.npmjs.org",
     ),

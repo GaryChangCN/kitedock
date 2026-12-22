@@ -222,9 +222,11 @@ test("LAN relay help and invalid network options never touch an existing pairing
   const { run, file } = fixture(t);
   const saved = readFileSync(file, "utf8");
   const invoke = (...args) => run("offline", "cli.js", "relay", ...args);
+  assert.match(invoke("--help").stdout, /relay pairing/);
   assert.match(invoke("--help").stdout, /relay lan/);
   for (const args of [
     ["unknown"],
+    ["pairing", "0.0.0.0"],
     ["lan", "0.0.0.0"],
     ["lan", "example.org"],
     ["lan", "8.8.8.8"],

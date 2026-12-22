@@ -8,8 +8,8 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  if (process.env.KITEDOCK_AUTH === "lan")
-    throw Error("LAN mode does not use invitations");
+  if (["pairing", "lan"].includes(process.env.KITEDOCK_AUTH))
+    throw Error("Pairing code mode does not use invitations");
   const [action, value, hash] = process.argv.slice(2);
   const email = address(value);
   const database = process.env.KITEDOCK_DB;

@@ -13,8 +13,8 @@ services:
     volumes:
       - lan-data:/data
     environment:
-      KITEDOCK_AUTH: lan
+      KITEDOCK_AUTH: pairing
       PUBLIC_ORIGIN: http://${LAN_IP}:${LAN_PORT:-8080}
-      KITEDOCK_LAN_PASSWORD: ${KITEDOCK_LAN_PASSWORD:?Set a unique password of at least 12 characters}
+      KITEDOCK_ACCESS_PASSWORD: ${KITEDOCK_ACCESS_PASSWORD:-${KITEDOCK_LAN_PASSWORD:?Set a unique KITEDOCK_ACCESS_PASSWORD of at least 12 characters}}
 volumes:
   lan-data:

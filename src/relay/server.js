@@ -8,7 +8,7 @@ import {
   progressProtocol,
   snapshotProtocol,
 } from "./forward.js";
-import { lanWeb, localPeer } from "./lan.js";
+import { pairingWeb, localPeer } from "./access.js";
 import { assets } from "./assets.js";
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -32,14 +32,17 @@ function device(req, config, paired) {
 }
 export function relay(env = process.env, identify, provider) {
   const config = settings(env);
-  if (!config.lan) config.invites = invitations(config.database, config.tenant);
+  if (!config.pairing)
+    config.invites = invitations(config.database, config.tenant);
   const login = auth(config, identify),
     paired = pairing(config, provider);
-  const lan = config.lan ? lanWeb(config, login, paired) : null;
+  const handlePairing = config.pairing
+    ? pairingWeb(config, login, paired)
+    : null;
   const secure = config.origin.startsWith("https:");
   const permitted = (req) =>
     req.headers.host === config.host &&
-    (!lan || localPeer(req.socket.remoteAddress));
+    (!config.privateOnly || localPeer(req.socket.remoteAddress));
   const mayView = (session, id) =>
     config.access.get(id)?.has(session.owner) === true ||
     paired.canView(session, id);
@@ -65,13 +68,18 @@ export function relay(env = process.env, identify, provider) {
     if (!permitted(req) || !/^\/(?!\/)/.test(req.url))
       return res.writeHead(403).end();
     if (
-      lan &&
+      config.pairing &&
       (path === "/pair" ||
-        path === "/auth/lan" ||
+        path === "/auth/password" ||
         (path === "/" && req.method === "GET" && !login.session(req)))
     )
-      return lan(req, res, path).catch(() => res.writeHead(500).end());
-    if (lan && ["/invite", "/invite.html", "/login.html"].includes(path))
+      return handlePairing(req, res, path).catch(() =>
+        res.writeHead(500).end(),
+      );
+    if (
+      config.pairing &&
+      ["/invite", "/invite.html", "/login.html"].includes(path)
+    )
       return res.writeHead(404).end();
     if (path.startsWith("/auth/"))
       return login.handle(req, res, path).catch(() => res.writeHead(500).end());
@@ -139,7 +147,7 @@ export function relay(env = process.env, identify, provider) {
       return res
         .writeHead(200, {
           "Content-Type": "application/json",
-          "X-Mirror-Auth": lan ? "lan" : "microsoft",
+          "X-Mirror-Auth": config.pairing ? "pairing" : "microsoft",
           "X-KiteDock-User": session.login,
         })
         .end(JSON.stringify(list));
@@ -151,8 +159,8 @@ export function relay(env = process.env, identify, provider) {
     res
       .writeHead(200, { "Content-Type": file[1] + "; charset=utf-8" })
       .end(
-        lan && file[1] === "text/html" && path !== "/frame.html"
-          ? file[0].toString().replace("<html ", '<html data-auth="lan" ')
+        config.pairing && file[1] === "text/html" && path !== "/frame.html"
+          ? file[0].toString().replace("<html ", '<html data-auth="pairing" ')
           : file[0],
       );
   });
@@ -200,7 +208,8 @@ export function relay(env = process.env, identify, provider) {
       return send(403);
     if (path === "/api/cli/begin") {
       const ip =
-        (!lan && req.headers["cf-connecting-ip"]) || req.socket.remoteAddress;
+        (!config.pairing && req.headers["cf-connecting-ip"]) ||
+        req.socket.remoteAddress;
       return send(...(await paired.begin(ip, readLabel(req.headers))));
     }
     if (path === "/api/cli/poll") {

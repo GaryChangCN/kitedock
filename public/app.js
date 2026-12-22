@@ -60,16 +60,16 @@ const profileButton = $("#profile"),
   accountMenu = $("#accountMenu");
 // One stylesheet for the current account and desktop, in this page only.
 let profileKey, profileRequest, lastStyle;
-const lan = document.documentElement.dataset.auth === "lan";
-if (lan) {
+const pairing = document.documentElement.dataset.auth === "pairing";
+if (pairing) {
   $(".provider").textContent =
     location.protocol === "https:"
-      ? "局域网 · 密码登录"
-      : "局域网 · HTTP 未加密";
-  $("#logout").title = "退出局域网登录";
+      ? "配对码模式 · 密码登录"
+      : "配对码模式 · HTTP 未加密";
+  $("#logout").title = "退出登录";
 }
 function showProfile({ name = "", username = "" } = {}) {
-  const label = name || username || (lan ? "局域网用户" : "Microsoft 账号");
+  const label = name || username || (pairing ? "共享用户" : "Microsoft 账号");
   $("#displayName").textContent = label;
   $("#username").textContent = username;
   $("#username").hidden = !username || username === label;

@@ -1,4 +1,4 @@
-import { lanOrigin } from "../../public/network.js";
+import { pairingOrigin } from "../../public/network.js";
 import { labelHeaders, validLabel } from "../shared/label.js";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -18,10 +18,11 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const directory = join(homedir(), ".kitedock");
 const file = join(directory, "device.json");
-export function origin(input, allowLAN = false) {
+export function origin(input, allowPairing = false) {
   const url = new URL(input);
   if (
-    (url.protocol !== "https:" && !(allowLAN && lanOrigin(url.origin))) ||
+    (url.protocol !== "https:" &&
+      !(allowPairing && pairingOrigin(url.origin))) ||
     ![url.origin, url.origin + "/"].includes(input)
   )
     throw Error(
@@ -43,10 +44,11 @@ export function credentials() {
   if (process.platform !== "win32" && statSync(file).mode & 0o077)
     throw Error("Unsafe key permissions");
   const d = JSON.parse(readFileSync(file, "utf8"));
+  if (d?.provider === "lan") d.provider = "pairing";
   if (
     !valid(d) ||
-    origin(d.server, d.provider === "lan") !== d.server ||
-    (d.provider === "lan" && !lanOrigin(d.server))
+    origin(d.server, d.provider === "pairing") !== d.server ||
+    (d.provider === "pairing" && !pairingOrigin(d.server))
   )
     throw Error("Invalid profile");
   return d;
@@ -89,10 +91,10 @@ export async function authorize(server, label, show, sleep = wait) {
   let response = await post(server, "begin", labelHeaders(label));
   let data = await response.json();
   if (!response.ok) return fail(errors[data.error] || "Cannot start pairing.");
-  const lan = data.provider === "lan";
-  if (lan && !lanOrigin(server))
-    return fail("LAN pairing requires a private IPv4 address.");
-  if (!lan && data.provider !== "microsoft")
+  const pairing = ["pairing", "lan"].includes(data.provider);
+  if (pairing && !pairingOrigin(server))
+    return fail("Pairing requires HTTPS or a private IPv4 address.");
+  if (!pairing && data.provider !== "microsoft")
     return fail("Unsupported login method. Check the KiteDock server version.");
   const { handle, code, expires } = data;
   if (
@@ -103,12 +105,14 @@ export async function authorize(server, label, show, sleep = wait) {
   )
     throw Error();
   const deadline = Date.now() + Math.min(expires, 900) * 1000;
-  const interval = lan ? 2000 : Math.max(5, Number(data.interval) || 5) * 1000;
-  if (lan && !/^\d{8}$/.test(code)) throw Error("Invalid LAN code");
+  const interval = pairing
+    ? 2000
+    : Math.max(5, Number(data.interval) || 5) * 1000;
+  if (pairing && !/^\d{8}$/.test(code)) throw Error("Invalid pairing code");
   show(
     code,
-    lan ? server + "/pair" : verificationPage(data.verification_uri),
-    lan,
+    pairing ? server + "/pair" : verificationPage(data.verification_uri),
+    pairing,
   );
   while (Date.now() < deadline) {
     await sleep(interval);
@@ -146,7 +150,7 @@ export async function authorize(server, label, show, sleep = wait) {
       );
     return {
       server,
-      provider: lan ? "lan" : "microsoft",
+      provider: pairing ? "pairing" : "microsoft",
       id: data.id,
       label: data.label,
       key: data.key,
@@ -198,8 +202,8 @@ export async function login(v, ask) {
     if (!/^(y|yes)$/i.test(answer))
       return fail("Switch cancelled. Pairing unchanged.");
   }
-  const d = await authorize(server, label, (code, link, lan) => {
-    if (!lan && server.startsWith("http://"))
+  const d = await authorize(server, label, (code, link, pairing) => {
+    if (!pairing && server.startsWith("http://"))
       throw Error("Microsoft login requires HTTPS");
     console.log(
       "Pairing " +
@@ -210,8 +214,8 @@ export async function login(v, ask) {
         link +
         " and enter " +
         code +
-        (lan
-          ? "\nUse your LAN password in the browser. The code expires in 5 minutes."
+        (pairing
+          ? "\nUse the relay access password in the browser. The code expires in 5 minutes."
           : "\nConfirm the OAuth app belongs to your trusted server. Never share this code."),
     );
     if (!v["no-open"] && process.platform === "darwin")

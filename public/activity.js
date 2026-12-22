@@ -2,7 +2,7 @@
 // the browser cookie. Never keep a session alive with an idle timer.
 if (
   location.protocol === "https:" ||
-  document.documentElement.dataset.auth === "lan"
+  document.documentElement.dataset.auth === "pairing"
 ) {
   let next = 0;
   async function active(event) {

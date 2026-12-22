@@ -11,7 +11,8 @@
     "stop": "node stop.js",
     "harness": "open -a \"DeepSeek Harness\" --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
     "relay": "node relay.js",
-    "lan": "node cli.js relay lan"
+    "lan": "node cli.js relay lan",
+    "pairing": "node cli.js relay pairing"
   },
   "dependencies": {
     "jose": "6.3.1",
@@ -27,8 +28,15 @@
   },
   "files": [
     "cli.js",
-    "src",
-    "public"
+    "src/*/*.js",
+    "src/desktop/NativeWindow.swift",
+    "public/*.js",
+    "public/*.html",
+    "public/*.svg",
+    "public/codex.png",
+    "public/style.css",
+    "!**/*.private.*",
+    "!**/*.local.*"
   ],
   "publishConfig": {
     "access": "public",

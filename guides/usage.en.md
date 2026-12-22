@@ -83,7 +83,7 @@ Use the moon or sun to change the viewer theme independently of the Mac. The ava
 
 ### Sign in and pair
 
-For a LAN, follow the [password and pairing code guide](lan.en.md). The Microsoft steps below apply to public relays.
+For pairing code mode, follow the [password and pairing code guide](lan.en.md). The Microsoft steps below apply to OAuth mode.
 
 Verify web sign-in first. The Add computer guide supplies commands for your relay. Existing offline computers can skip pairing. Adding another Mac to the same account needs no allowlist change.
 
@@ -111,7 +111,7 @@ Changing or clearing the pairing stops shares that use the previous credentials.
 
 ### Update the CLI
 
-LAN sessions skip background update checks. For a source install, update from the same source until a stable release includes LAN support.
+Pairing code sessions skip background update checks. For a source install, update from the same source until a stable release supports pairing codes.
 
 From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Stop the old share with Ctrl+C and start it again to use the new code. Arrange a backup connection before stopping your only remote link.
 

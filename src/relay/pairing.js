@@ -7,7 +7,10 @@ import { deviceProvider } from "./microsoft.js";
 
 // The CLI holds a random request handle. The Microsoft device code stays here.
 // Only a hash of each long-lived, device-specific credential goes to disk.
-export function pairing(config, provider = deviceProvider) {
+export function pairing(
+  config,
+  provider = config.pairing ? { now: Date.now } : deviceProvider,
+) {
   const db = new DatabaseSync(config.database);
   db.exec(`CREATE TABLE IF NOT EXISTS devices(
     id TEXT PRIMARY KEY, label TEXT NOT NULL, account TEXT NOT NULL,
@@ -55,7 +58,7 @@ export function pairing(config, provider = deviceProvider) {
       return [429, { error: "rate_limit" }];
     limit.count++;
     limits.set(ip, limit);
-    if (config.lan) {
+    if (config.pairing) {
       const handle = random();
       let code;
       do {
@@ -69,7 +72,7 @@ export function pairing(config, provider = deviceProvider) {
       });
       return [
         200,
-        { provider: "lan", code, handle, expires: 300, interval: 2 },
+        { provider: "pairing", code, handle, expires: 300, interval: 2 },
       ];
     }
     inFlight++;
@@ -106,7 +109,7 @@ export function pairing(config, provider = deviceProvider) {
     }
   }
   function approve(code) {
-    if (!config.lan || !/^[0-9]{8}$/.test(code)) return false;
+    if (!config.pairing || !/^[0-9]{8}$/.test(code)) return false;
     sweep();
     for (const row of pending.values()) {
       if (row.code === code && !row.approved) {
@@ -121,10 +124,10 @@ export function pairing(config, provider = deviceProvider) {
     const row = pending.get(key);
     if (!row || row.expires <= provider.now())
       return [410, { error: "expired" }];
-    if (config.lan) {
+    if (config.pairing) {
       if (!row.approved) return [202, { interval: 2 }];
       pending.delete(key);
-      return register(row.label, "lan");
+      return register(row.label, config.sharedOwner);
     }
     if (row.busy || row.next > provider.now())
       return [202, { interval: row.interval }];

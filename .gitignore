@@ -14,3 +14,27 @@ dist/
 coverage/
 *.sqlite*
 .kitedock/
+
+# Local deployment settings, SSH material and temporary rollback data
+.deploy.*/
+.kitedock-deploy.lock
+compose.override.y*ml
+compose.*.override.y*ml
+compose.local*.y*ml
+compose.private*.y*ml
+compose.production*.y*ml
+deploy/local/
+deploy/private/
+*.local.*
+*.private.*
+*.env
+*.env.*
+!.env.example
+.ssh/
+id_rsa*
+id_ed25519*
+known_hosts*
+*.p12
+*.pfx
+*.crt
+*.kubeconfig

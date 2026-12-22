@@ -8,29 +8,31 @@
 
 *Both windows were captured from the actual desktop clients. The device and conversations use scripted demo data.*
 
-[Quick start](#quick-start) · [Apps and streams](#apps-and-streams) · [Browser controls](guides/usage.en.md) · [LAN deployment](guides/lan.en.md) · [Public deployment](guides/public.en.md) · [Commands](#commands) · [Development](#development-and-releases)
+[Quick start](#quick-start) · [Apps and streams](#apps-and-streams) · [Browser controls](guides/usage.en.md) · [Pairing codes](guides/lan.en.md) · [OAuth deployment](guides/public.en.md) · [Commands](#commands) · [Development](#development-and-releases)
 
 ## Quick start
 
-| What you need | Where to start | Sign-in |
+Choose how people sign in. Both options offer the same casting features.
+
+| Mode | Best for | Access |
 | --- | --- | --- |
-| A phone and Mac on one trusted network | [Start on the Mac](#cast-on-a-lan) | Access password, no OAuth |
-| An always-on NAS | [LAN Docker Compose](guides/lan.en.md#docker-compose) | Access password, no domain |
-| Access from outside or separate user accounts | [NAS tunnel](#deploy-on-a-nas) / [public server](#deploy-on-a-server) | HTTPS + Microsoft |
-| Another Mac on an existing public relay | [Pair directly](#existing-public-relay) | Authorized Microsoft account |
+| **Pairing code** | Personal use, a trusted LAN or a [local NAS](guides/lan.en.md#docker-compose) | A browser password and an eight-digit code for each new Mac. Everyone shares device access |
+| **Microsoft OAuth** | Internet access and separate user accounts | Sign in with the same approved account on the Mac and in the browser. Use a [NAS tunnel](#deploy-on-a-nas) or [server](#deploy-on-a-server) |
 
-### Cast on a LAN
+Already have an OAuth relay? [Pair directly](#existing-public-relay). Pairing codes also work [behind an HTTPS proxy](guides/lan.en.md#https-reverse-proxy).
 
-**Trusted networks only.** Default HTTP traffic is unencrypted. Anyone with the password can operate every paired device. Never expose the LAN port to the internet. Switching an existing Mac pairing stops its previous shares. Arrange another way to reach it first.
+### Pairing code mode
 
-1. **Start the relay.** We recommend Node.js 24. LAN support is on `main` and is not in npm 0.15.0. Install the current source build on the Mac, then keep the relay terminal open.
+This example uses a LAN. **Trusted networks only.** Default HTTP traffic is unencrypted. Anyone with the password can operate every paired device. Never expose the LAN port to the internet. Switching an existing Mac pairing stops its previous shares. Arrange another way to reach it first.
+
+1. **Start the relay.** We recommend Node.js 24. Pairing code support is on `main` and is not in npm 0.15.0. Install the current source build on the Mac, then keep the relay terminal open.
 
    ```sh
    npm install -g https://github.com/GaryChangCN/kitedock/archive/refs/heads/main.tar.gz
-   kitedock relay lan
+   kitedock relay pairing
    ```
 
-   Note the URL and generated access password. If you have several network interfaces, specify the address with `kitedock relay lan 192.168.1.20`. You can also [run without a global install](guides/lan.en.md).
+   Note the URL and generated access password. If you have several network interfaces, specify the address with `kitedock relay pairing 192.168.1.20`. You can also [run without a global install](guides/lan.en.md).
 
 2. **Pair the Mac.** Open another terminal. Replace the sample URL with the full URL from step 1.
 
@@ -101,12 +103,12 @@ With a domain and a public host, use [Caddy](guides/public.en.md#deploy-on-a-ser
 Anyone who can operate a window may approve requests, access files or execute commands. The relay can access screen content and input. Only use a host you trust.
 
 - **Remove from list** hides an offline device until it reconnects. **Unpair** revokes its credential and disconnects it.
-- **Sign out** ends the current browser session. If a LAN password leaks, change it, restart the relay and revoke unfamiliar devices.
+- **Sign out** ends the current browser session. If an access password leaks, change it, restart the relay and revoke unfamiliar devices.
 - Keep `~/.kitedock/device.json`, the database, environment files and pairing codes private. See [LAN access](guides/lan.en.md) and [public relay security](guides/public.en.md#security-and-revocation).
 
 ## Development and releases
 
-Use Node.js 24 and run `npm ci && npm test`. Use `npm run lan` for a LAN relay. The unauthenticated `npm start` development server is loopback-only. Keep it off public tunnels.
+Use Node.js 24 and run `npm ci && npm test`. Use `npm run pairing` for a LAN relay. The unauthenticated `npm start` development server is loopback-only. Keep it off public tunnels.
 
 | Directory | Responsibility |
 | --- | --- |

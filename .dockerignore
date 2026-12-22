@@ -15,3 +15,9 @@
 !public/style.css
 !public/*.svg
 !public/codex.png
+**/.private/
+**/.env*
+**/secrets/
+**/*.local.*
+**/*.private.*
+**/.ssh/

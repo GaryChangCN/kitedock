@@ -329,7 +329,7 @@ export function picker({
       if (!response.ok) throw Error();
       const next = await response.json();
       if (request !== controller) return;
-      relay = ["microsoft", "lan"].includes(
+      relay = ["microsoft", "pairing"].includes(
         response.headers.get("X-Mirror-Auth"),
       );
       account(relay, response.headers.get("X-KiteDock-User"), next);

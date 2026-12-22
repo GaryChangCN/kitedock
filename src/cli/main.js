@@ -43,10 +43,12 @@ const help = {
 
 To switch servers, stop sharing and log in to the new domain.
 Confirm the switch in a terminal. The old server keeps its device record.`,
-  relay: `LAN relay
-  kitedock relay lan [private-ip]  Start a password-protected LAN relay
-  LAN_PORT defaults to 8080. Set KITEDOCK_LAN_PASSWORD or use the generated password.
-  HTTP is unencrypted. Use only on a trusted private network.`,
+  relay: `Pairing code relay
+  kitedock relay pairing [private-ip]  Start password and code pairing
+  kitedock relay lan [private-ip]      Shortcut for the same LAN listener
+  LAN_PORT defaults to 8080. Set KITEDOCK_ACCESS_PASSWORD or use the generated password.
+  HTTP is unencrypted. Use only on a trusted private network.
+  Set PAIRING_ORIGIN to the HTTPS origin for a local reverse proxy.`,
   control: `Remote control
   kitedock control <app> [app ...] [--name "Home Mac"]
   kitedock control codex dsh      Share two apps together
@@ -111,13 +113,17 @@ async function main() {
     return usage(group);
   if (command === "relay") {
     if (!args.length && !Object.keys(v).length) return usage(group);
-    if (args[0] !== "lan" || args.length > 2 || Object.keys(v).length) {
+    if (
+      !["pairing", "lan"].includes(args[0]) ||
+      args.length > 2 ||
+      Object.keys(v).length
+    ) {
       process.exitCode = 1;
       return usage(group);
     }
     try {
-      const { startLAN } = await import("../relay/start-lan.js");
-      startLAN(args[1]);
+      const { startPairing } = await import("../relay/start-pairing.js");
+      startPairing(args[1]);
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;
@@ -218,7 +224,11 @@ async function main() {
       try {
         const d = credentials();
         console.log("Saved pairing: " + d.label + " · " + d.server);
-        console.log("Account ID: " + d.login);
+        console.log(
+          d.provider === "pairing"
+            ? "Sign-in: pairing code"
+            : "Account ID: " + d.login,
+        );
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
         console.log("Not paired. Run kitedock device login <server>.");
@@ -276,7 +286,7 @@ async function main() {
       if (process.exitCode) return;
       d = credentials();
     }
-    if (d.provider !== "microsoft" && d.provider !== "lan") {
+    if (d.provider !== "microsoft" && d.provider !== "pairing") {
       console.error(
         "This pairing predates Microsoft sign-in. Run kitedock device logout and pair again.",
       );
@@ -347,7 +357,7 @@ async function main() {
     return;
   }
   console.log("Sharing " + d.label + " via " + d.server);
-  if (d.provider !== "lan") stopUpdates = watchUpdates(version);
+  if (d.provider !== "pairing") stopUpdates = watchUpdates(version);
   stopSharing = start({
     url: d.server.replace(/^http/, "ws"),
     id: d.id,

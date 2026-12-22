@@ -1,7 +1,7 @@
 import { microsoft, identifyMicrosoft, uuid, scope } from "./microsoft.js";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { lanSettings } from "./lan.js";
+import { pairingSettings } from "./access.js";
 
 export const random = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
@@ -43,9 +43,10 @@ function read(req, name) {
 }
 
 export function settings(env) {
-  if (env.KITEDOCK_AUTH === "lan") return lanSettings(env);
+  if (["pairing", "lan"].includes(env.KITEDOCK_AUTH))
+    return pairingSettings(env);
   if (env.KITEDOCK_AUTH && env.KITEDOCK_AUTH !== "microsoft")
-    throw Error("KITEDOCK_AUTH must be microsoft or lan");
+    throw Error("KITEDOCK_AUTH must be microsoft or pairing");
   const origin = env.PUBLIC_ORIGIN;
   if (
     !origin ||
@@ -114,12 +115,12 @@ export function settings(env) {
 export function auth(config, identify = identifyMicrosoft) {
   const secure = config.origin.startsWith("https:");
   const sessionName = !secure
-    ? "kd_lan_" + (new URL(config.origin).port || "80")
-    : config.lan
-      ? "__Host-kd_lan"
+    ? "kd_pairing_" + (new URL(config.origin).port || "80")
+    : config.pairing
+      ? "__Host-kd_pairing"
       : "__Host-kd_session";
   const sessionCookie = (value, seconds) =>
-    config.lan
+    config.pairing
       ? sessionName +
         "=" +
         value +
@@ -131,8 +132,8 @@ export function auth(config, identify = identifyMicrosoft) {
     sockets = new Map();
   // Only completed logins survive a restart. Neither the bearer cookie nor
   // Microsoft's tokens, state, nonce or PKCE verifier belong on disk.
-  // Restarting a LAN relay (including a password change) ends all browser sessions.
-  const db = new DatabaseSync(config.lan ? ":memory:" : config.database);
+  // Restarting a pairing-code relay (including a password change) ends all browser sessions.
+  const db = new DatabaseSync(config.pairing ? ":memory:" : config.database);
   db.exec(`PRAGMA busy_timeout=3000;
     CREATE TABLE IF NOT EXISTS web_sessions(
       key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL,
@@ -236,7 +237,7 @@ export function auth(config, identify = identifyMicrosoft) {
       res.setHeader("Set-Cookie", sessionCookie("", 0));
       return res.writeHead(204).end();
     }
-    if (config.lan) return deny();
+    if (config.pairing) return deny();
     let invite;
     if (path === "/auth/invite" && req.method === "POST") {
       if (
