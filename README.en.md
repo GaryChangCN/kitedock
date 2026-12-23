@@ -42,15 +42,11 @@ This example uses a LAN. **Trusted networks only.** Default HTTP traffic is unen
 
    In the page that opens, enter the password and the eight-digit code from the terminal. Wait for `Paired`. Pairing is a one-time step.
 
-3. **Start casting.** Save your work first. KiteDock may restart Codex and DeepSeek Harness if local debugging is off. Use both names for the layout above or specify a single app.
-
-   ```sh
-   kitedock control codex dsh
-   ```
+3. **Start casting in the browser.** After pairing, the macOS service starts automatically and the pairing terminal can close. Select your Mac and an app in My devices, then click Start casting. If local debugging is off in a running Codex or DeepSeek Harness instance, save your work before confirming a restart.
 
 4. **Open the URL on your phone.** Sign in with the relay password. Choose the Mac, app and stream under My devices (我的设备). Click Start control (开始控制). Add a second app with **+**, then choose Infinite canvas (无限画布) → Multi-app (多应用).
 
-Keep the Mac awake and online with the relay and casting processes running. Press Ctrl+C in the casting terminal to stop sharing. After a relay restart, sign in again in the browser. Paired devices are retained.
+Keep the Mac awake and online with the relay running. Stop casting in the dashboard to keep the app open. After a relay restart, sign in again in the browser. Paired devices are retained.
 
 ### Existing public relay
 
@@ -59,12 +55,13 @@ Use Node.js 22 or later. Replace the example hostname with your relay domain and
 ```sh
 npm install -g kitedock
 kitedock device login mirror.example.org
-kitedock control codex
 ```
 
 ## Apps and streams
 
-| Mac app | Command | Streams |
+Web management requires an updated relay and CLI. Already paired? Stop the old foreground share first, then run `kitedock service start` once. To use the optional foreground commands below, disable the service with `kitedock service stop`.
+
+| Mac app | Foreground command | Streams |
 | --- | --- | --- |
 | Codex | `kitedock control codex` | DOM and frames |
 | DeepSeek Harness | `kitedock control dsh` | DOM and frames |
@@ -72,7 +69,7 @@ kitedock control codex
 | Antigravity standalone | `kitedock control antigravity` | Single-window frames |
 
 - **DOM** is good for reading code and selecting text. Switch to **frames** for layout issues, images or animation.
-- OpenCode and Antigravity require macOS 14+, Xcode Command Line Tools, and Screen Recording and Accessibility for the terminal. Keep one visible main window per app.
+- OpenCode and Antigravity require macOS 14+, Xcode Command Line Tools, and Screen Recording and Accessibility permissions. Background and terminal processes may need separate authorization. Keep one visible main window per app.
 - [Infinite canvas](guides/usage.en.md#multi-app-infinite-canvas) supports pan, zoom and mixing both stream types. By default, only the active tab stays connected. In multi-app mode, the blue outline marks the input target.
 - [Input and clipboard](guides/usage.en.md#input-and-remote-clipboard) support Pinyin, drafts and remote editing. Copy and paste in the app use the Mac clipboard. Previews are fetched on request.
 
@@ -80,9 +77,10 @@ kitedock control codex
 
 | Goal | Command |
 | --- | --- |
+| Manage the login service | `kitedock service start / status / restart / stop` |
 | Check pairing, ports and windows | `kitedock status` |
 | Rename the Mac | `kitedock device rename "Work Mac"` |
-| Stop shares for the current user and keep pairing | `kitedock control stop` |
+| Stop foreground shares and disable the service, keeping pairing | `kitedock control stop` |
 | Revoke the device and clear local credentials | `kitedock device logout` |
 | Check for or install an npm stable release | `kitedock update --check` / `kitedock update` |
 

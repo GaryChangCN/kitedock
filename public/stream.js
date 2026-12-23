@@ -3,8 +3,13 @@ import { domDecoder } from "./images.js";
 import { renderer, restoreFrame } from "./renderer.js";
 import { tabId } from "./workspace.js";
 
+export const zoomSteps = [67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+
 export function stopStream(tile) {
   clearTimeout(tile.deadline);
+  clearTimeout(tile.pendingZoom?.timer);
+  tile.pendingZoom = null;
+  tile.setZoom = null;
   tile.socket?.close();
   tile.socket = null;
   tile.live = false;
@@ -21,6 +26,8 @@ export function openStream(
   {
     viewerId,
     recovering,
+    storageKey,
+    zoomTimeout,
     cached,
     saveStyle,
     progress,
@@ -34,6 +41,9 @@ export function openStream(
   const { tab, frame, canvas } = tile;
   const { mode } = tab;
   const target = tabId(tab);
+  // Keep the account and device/app identity of this connection, even when
+  // the user focuses another canvas tile. Both channels share a preference.
+  const zoomKey = storageKey && storageKey + ".zoom." + target;
   Object.assign(tile, {
     canPause: false,
     canClipboard: false,
@@ -58,6 +68,17 @@ export function openStream(
       tile.surface.hidden = false;
       canvas.hidden = mode !== "frames";
       frame.hidden = mode !== "dom";
+      // Only the first rendered frame guarantees dimensions and zoom support.
+      if (tile.canZoom && zoomKey) {
+        let stored;
+        try {
+          stored = localStorage.getItem(zoomKey);
+        } catch {
+          // Private browsing can disable storage.
+        }
+        const percent = zoomSteps.find((step) => String(step) === stored);
+        if (percent && percent !== 100) requestZoom(percent, true);
+      }
       ready();
     }
     update(packet);
@@ -77,6 +98,26 @@ export function openStream(
     protocol + "//" + location.host + path,
     protocols,
   ));
+  function requestZoom(percent, restoring = false) {
+    if (
+      ws !== tile.socket ||
+      ws.readyState !== 1 ||
+      !tile.live ||
+      !tile.canZoom ||
+      tile.pendingZoom ||
+      !zoomSteps.includes(percent) ||
+      percent === tile.remoteZoom
+    )
+      return;
+    ws.send(JSON.stringify({ type: "zoom", percent }));
+    const timer = setTimeout(() => {
+      if (tile.socket !== ws) return;
+      tile.pendingZoom = null;
+      zoomTimeout?.();
+    }, 3500);
+    tile.pendingZoom = { timer, percent, restoring };
+  }
+  tile.setZoom = requestZoom;
   progress("正在连接中继服务器…", "中继连接超时，请检查网络后重试。");
   ws.onopen = () => {
     if (ws !== tile.socket) return;
@@ -194,8 +235,26 @@ export function openStream(
         return;
       }
       if (packet.type === "quality") tile.quality = packet.quality;
-      if (packet.type === "zoom" && Number.isFinite(packet.percent))
+      if (packet.type === "zoom" && zoomSteps.includes(packet.percent)) {
+        const pending = tile.pendingZoom;
+        clearTimeout(pending?.timer);
+        tile.pendingZoom = null;
         tile.remoteZoom = packet.percent;
+        // An automatic restore must not overwrite a newer manual preference.
+        if (
+          zoomKey &&
+          !packet.failed &&
+          pending?.percent === packet.percent &&
+          !pending.restoring
+        ) {
+          try {
+            if (packet.percent === 100) localStorage.removeItem(zoomKey);
+            else localStorage.setItem(zoomKey, String(packet.percent));
+          } catch {
+            // Zoom still works for this connection without persistent storage.
+          }
+        }
+      }
       if (packet.width && packet.height) {
         meta = packet;
         tile.canZoom = !!meta.seq && meta.canZoom !== false;

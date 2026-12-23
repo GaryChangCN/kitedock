@@ -1,9 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, utimes } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  utimes,
+  realpath,
+  writeFile,
+  mkdir,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkUpdate, updateCLI } from "../src/cli/updates.js";
+import { checkUpdate, updateCLI, updateService } from "../src/cli/updates.js";
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), "kd-update-"));
@@ -113,4 +120,44 @@ test("failed updates reject bad registry replies and report npm failures", async
     }),
     /安装失败/,
   );
+});
+
+test("dashboard updates only the running global package and verifies installation", async (t) => {
+  const directory = await realpath(
+    await mkdtemp(join(tmpdir(), "kd-service-update-")),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const installation = join(directory, "kitedock");
+  await mkdir(installation);
+  const commands = [];
+  const deps = {
+    installation,
+    request: async (url) => {
+      assert.equal(url, "https://registry.npmjs.org/kitedock/latest");
+      return Response.json({ version: "1.2.3" });
+    },
+    run: async (npm, args) => {
+      if (args[0] === "root") return { stdout: directory };
+      commands.push(args);
+    },
+  };
+  assert.equal(await updateService("1.2.3", deps), "current");
+  await assert.rejects(
+    updateService("1.0.0", { ...deps, installation: directory }),
+    /Global npm/,
+  );
+  assert.equal(commands.length, 0);
+  await writeFile(join(installation, "package.json"), '{"version":"1.0.0"}');
+  await assert.rejects(updateService("1.0.0", deps), /mismatch/);
+  await writeFile(join(installation, "package.json"), '{"version":"1.2.3"}');
+  assert.equal(await updateService("1.0.0", deps), "updated");
+  assert.deepEqual(commands[1], [
+    "install",
+    "--global",
+    "kitedock@1.2.3",
+    "--registry=https://registry.npmjs.org",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+  ]);
 });

@@ -1,10 +1,11 @@
+import { service } from "./service.js";
 import { parseArgs } from "node:util";
 import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
 import { applications, legacyApps } from "../../public/apps.js";
 import { updateCLI, watchUpdates } from "./updates.js";
 import { start } from "./client.js";
-import { listenForStop, stopShares } from "./sharing.js";
+import { listenForStop, stopShares, hasForegroundShare } from "./sharing.js";
 import { createInterface } from "node:readline/promises";
 import { devices } from "../desktop/devices.js";
 import { localStatus, prepareApp } from "../desktop/launch.js";
@@ -30,7 +31,26 @@ async function pair(v) {
   if (v.device === undefined && process.argv.length === 2 && interactive)
     v.device =
       (await ask("Device name (Enter for a random name): ")) || undefined;
-  await login(v, interactive ? ask : undefined);
+  if (process.platform === "darwin")
+    console.log(
+      "After pairing, a macOS login service lets the dashboard launch, restart and share supported apps, and update KiteDock. Only pair with a trusted relay.",
+    );
+  const paired = await login(v, interactive ? ask : undefined);
+  if (paired && process.platform === "darwin") return startService();
+}
+const agent = service();
+async function startService() {
+  try {
+    await agent.start();
+    console.log(
+      "Background service installed. Open My devices on the relay to manage apps. You can close this terminal.",
+    );
+  } catch {
+    console.error(
+      "Could not start the macOS login service. Check your desktop session, pairing and Login Items, then run kitedock service start.",
+    );
+    process.exitCode = 1;
+  }
 }
 const help = {
   device: `Device pairing
@@ -49,11 +69,19 @@ Confirm the switch in a terminal. The old server keeps its device record.`,
   LAN_PORT defaults to 8080. Set KITEDOCK_ACCESS_PASSWORD or use the generated password.
   HTTP is unencrypted. Use only on a trusted private network.
   Set PAIRING_ORIGIN to the HTTPS origin for a local reverse proxy.`,
+  service: `macOS background service
+  kitedock service start          Install and start after pairing
+  kitedock service restart        Reload using this CLI
+  kitedock service status         Check the macOS login service
+  kitedock service stop           Stop and disable start at login
+
+New macOS logins start the service automatically. Manage apps in My devices.
+Stop the service before using foreground control commands.`,
   control: `Remote control
   kitedock control <app> [app ...] [--name "Home Mac"]
   kitedock control codex dsh      Share two apps together
   kitedock control status         Check local debugger ports and windows
-  kitedock control stop           Stop local shares and keep pairing
+  kitedock control stop           Stop foreground shares and disable the service, keeping pairing
 
 Applications
 ${[...applications].map(([id, app]) => "  kitedock control " + id.padEnd(15) + app.label + (app.native ? " (native, frames)" : "")).join("\n")}
@@ -74,6 +102,8 @@ function usage(group) {
   kitedock --version              Show the installed version
 
 ${help.device}
+
+${help.service}
 
 ${help.control}
 
@@ -111,6 +141,39 @@ async function main() {
   const group = command;
   if (v.help || (!interactive && process.argv.length === 2))
     return usage(group);
+  if (command === "service") {
+    const [action] = args;
+    if (!args.length && !Object.keys(v).length) return usage(group);
+    if (
+      args.length !== 1 ||
+      Object.keys(v).length ||
+      !["start", "stop", "restart", "status", "run"].includes(action)
+    ) {
+      process.exitCode = 1;
+      return usage(group);
+    }
+    if (action === "status")
+      return console.log("Background service: " + agent.status());
+    if (action === "run") {
+      if (!agent.installed() || process.ppid !== 1) throw Error();
+      const { runAgent } = await import("./agent.js");
+      return runAgent(version);
+    }
+    if (action === "stop") {
+      agent.stop();
+      return console.log("Background service disabled. Pairing unchanged.");
+    }
+    if (action === "start" && agent.status() === "running")
+      return console.log("Background service already running.");
+    if (hasForegroundShare()) {
+      console.error(
+        "A foreground share is active. Arrange backup access, stop sharing with Ctrl+C, then run kitedock service start.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    return startService();
+  }
   if (command === "relay") {
     if (!args.length && !Object.keys(v).length) return usage(group);
     if (
@@ -199,6 +262,8 @@ async function main() {
   if (args.length) throw Error();
   if (command === "stop") {
     if (Object.keys(v).length) throw Error();
+    const background = agent.installed();
+    if (background) agent.stop();
     const count = await stopShares();
     if (count === null) {
       console.error(
@@ -207,7 +272,7 @@ async function main() {
       process.exitCode = 1;
     } else {
       console.log(
-        count
+        count || background
           ? "Stopped sharing. Pairing unchanged."
           : "No active shares found.",
       );
@@ -216,7 +281,9 @@ async function main() {
   }
   if (command === "logout") {
     if (Object.keys(v).some((key) => key !== "local")) throw Error();
-    return logout({ local: v.local });
+    await logout({ local: v.local });
+    if (!process.exitCode && agent.installed()) agent.stop();
+    return;
   }
   if (command === "status") {
     if (Object.keys(v).length) throw Error();
@@ -234,6 +301,8 @@ async function main() {
         console.log("Not paired. Run kitedock device login <server>.");
       }
     }
+    if (group !== "control" && process.platform === "darwin")
+      console.log("Background service: " + agent.status());
     if (group === "device") return;
     const [local] = devices;
     const lines = await Promise.all(
@@ -283,7 +352,7 @@ async function main() {
     } catch (error) {
       if (error.code !== "ENOENT" || !interactive || command) throw error;
       await pair(v);
-      if (process.exitCode) return;
+      if (process.exitCode || process.platform === "darwin") return;
       d = credentials();
     }
     if (d.provider !== "microsoft" && d.provider !== "pairing") {
@@ -293,6 +362,19 @@ async function main() {
       process.exitCode = 1;
       return;
     }
+  }
+  if (!v["key-file"] && agent.installed()) {
+    if (agent.status() === "running")
+      console.log("Manage applications at " + d.server + "/devices.html");
+    else
+      console.log(
+        "The login service is inactive. Run kitedock service restart.",
+      );
+    if (v.apps) {
+      console.error("For foreground control, run kitedock service stop first.");
+      process.exitCode = 1;
+    }
+    return;
   }
   if (v.apps === undefined && interactive) {
     const choice = await ask(

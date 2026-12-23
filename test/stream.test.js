@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openStream, stopStream } from "../public/stream.js";
 
-test("parallel viewers isolate frames and ignore late decodes after closing a tile", async (t) => {
+function fixture(t) {
   const frames = [];
   const originals = new Map();
   function override(key, value) {
@@ -31,8 +31,15 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
       close() {
         this.readyState = 3;
       }
-      frame(seq, width) {
-        this.onmessage({ data: JSON.stringify({ width, height: 480, seq }) });
+      reply(percent, failed = false) {
+        this.onmessage({
+          data: JSON.stringify({ type: "zoom", percent, failed }),
+        });
+      }
+      frame(seq, width, canZoom = true) {
+        this.onmessage({
+          data: JSON.stringify({ width, height: 480, seq, canZoom }),
+        });
         this.onmessage({ data: new ArrayBuffer(1) });
       }
     },
@@ -41,9 +48,14 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
     "createImageBitmap",
     () => new Promise((resolve) => frames.push(resolve)),
   );
-  function open(app, recovering) {
+  function open(
+    app,
+    recovering,
+    host = "mac",
+    storageKey = "mirror.tabs.user.test",
+  ) {
     const tile = {
-      tab: { host: "mac", app, mode: "frames" },
+      tab: { host, app, mode: "frames" },
       surface: {},
       frame: {},
       canvas: {},
@@ -59,6 +71,7 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
     const noop = () => {};
     openStream(tile, {
       viewerId: "page",
+      storageKey,
       recovering,
       progress: noop,
       activity: noop,
@@ -67,17 +80,9 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
       ready: noop,
       closed: noop,
     });
+    t.after(() => stopStream(tile));
     return tile;
   }
-  const one = open("codex", false),
-    two = open("dsh", true);
-  assert.equal(one.socket.protocols.at(-1), "kitedock.viewer.page");
-  assert.equal(two.socket.protocols.at(-1), "kitedock.resume.page");
-  assert.equal(two.socket.url, "wss://example.test/mirror/mac/dsh/frames");
-  const old = one.socket;
-  old.frame(1, 640);
-  two.socket.frame(1, 900);
-  old.frame(2, 750);
   function bitmap() {
     return {
       width: 100,
@@ -87,6 +92,31 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
       },
     };
   }
+  const values = new Map();
+  override("localStorage", {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  });
+  async function draw(tile, seq = 1, canZoom = true) {
+    tile.socket.frame(seq, 800, canZoom);
+    frames.at(-1)(bitmap());
+    await Promise.resolve();
+  }
+  return { open, draw, frames, bitmap, values };
+}
+
+test("parallel viewers isolate frames and ignore late decodes after closing a tile", async (t) => {
+  const { open, frames, bitmap } = fixture(t);
+  const one = open("codex", false),
+    two = open("dsh", true);
+  assert.equal(one.socket.protocols.at(-1), "kitedock.viewer.page");
+  assert.equal(two.socket.protocols.at(-1), "kitedock.resume.page");
+  assert.equal(two.socket.url, "wss://example.test/mirror/mac/dsh/frames");
+  const old = one.socket;
+  old.frame(1, 640);
+  two.socket.frame(1, 900);
+  old.frame(2, 750);
   const first = bitmap(),
     second = bitmap(),
     late = bitmap();
@@ -108,4 +138,97 @@ test("parallel viewers isolate frames and ignore late decodes after closing a ti
   assert.deepEqual(old.sent, [{ type: "ack", seq: 1 }]);
   assert.deepEqual(two.socket.sent, [{ type: "ack", seq: 1 }]);
   stopStream(two);
+});
+
+test("each account, device and app restores only its confirmed zoom once per connection", async (t) => {
+  const { open, draw, values } = fixture(t);
+  const codex = open("codex"),
+    dsh = open("dsh"),
+    second = open("codex", false, "studio");
+  for (const tile of [codex, dsh, second]) await draw(tile);
+  codex.setZoom(75);
+  dsh.setZoom(125);
+  second.setZoom(90);
+  assert.equal(values.size, 0);
+  dsh.socket.reply(125);
+  second.socket.reply(90);
+  codex.socket.reply(75);
+  assert.equal(values.size, 3);
+  for (const tile of [codex, dsh, second]) stopStream(tile);
+  for (const [host, app, percent] of [
+    ["mac", "codex", 75],
+    ["mac", "dsh", 125],
+    ["studio", "codex", 90],
+  ]) {
+    const tile = open(app, true, host);
+    assert.deepEqual(tile.socket.sent, []);
+    await draw(tile);
+    assert.equal(tile.remoteZoom, 100);
+    tile.setZoom(110);
+    tile.socket.reply(percent);
+    assert.equal(tile.remoteZoom, percent);
+    await draw(tile, 2);
+    assert.deepEqual(
+      tile.socket.sent.filter((m) => m.type === "zoom"),
+      [{ type: "zoom", percent }],
+    );
+    stopStream(tile);
+  }
+  const other = open("codex", false, "mac", "mirror.tabs.user.other");
+  await draw(other);
+  assert.deepEqual(other.socket.sent, [{ type: "ack", seq: 1 }]);
+});
+
+test("failed, cancelled and stale zoom changes preserve preferences, explicit reset clears them", async (t) => {
+  const { open, draw, values } = fixture(t);
+  const tile = open("codex");
+  await draw(tile);
+  tile.setZoom(80);
+  tile.socket.reply(80);
+  tile.setZoom(90);
+  tile.socket.reply(80, true);
+  const old = tile.socket;
+  tile.setZoom(100);
+  stopStream(tile);
+  old.reply(100);
+  assert.deepEqual([...values.values()], ["80"]);
+  const next = open("codex", true);
+  await draw(next);
+  next.socket.reply(100, true);
+  assert.deepEqual([...values.values()], ["80"]);
+  next.setZoom(90);
+  next.socket.reply(90);
+  next.setZoom(100);
+  next.socket.reply(100);
+  assert.equal(values.size, 0);
+  const reset = open("codex");
+  await draw(reset);
+  assert.deepEqual(reset.socket.sent, [{ type: "ack", seq: 1 }]);
+});
+
+test("invalid or unavailable storage and streams without zoom never trigger restoration", async (t) => {
+  const { open, draw, values } = fixture(t);
+  const first = open("codex");
+  await draw(first);
+  first.setZoom(110);
+  first.socket.reply(110);
+  const unsupported = open("codex");
+  await draw(unsupported, 1, false);
+  unsupported.setZoom(125);
+  assert.equal(unsupported.socket.sent.length, 1);
+  values.set([...values.keys()][0], "110px");
+  const invalid = open("codex");
+  await draw(invalid);
+  assert.equal(invalid.socket.sent.length, 1);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw Error("storage blocked");
+    },
+  });
+  const blocked = open("codex");
+  await draw(blocked);
+  blocked.setZoom(125);
+  blocked.socket.reply(125);
+  assert.equal(blocked.remoteZoom, 125);
 });

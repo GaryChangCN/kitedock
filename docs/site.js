@@ -82,16 +82,13 @@ for (const button of targets) {
     const app = button.textContent;
     if (native) {
       $(".requirements").textContent = english
-        ? "Standalone app, frame streaming only. Use macOS 14+ and Xcode Command Line Tools. Grant your terminal Screen Recording and Accessibility, restart it and keep one visible main window per app."
-        : "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。为终端开启屏幕录制和辅助功能权限，重启终端，每款应用只留一个可见主窗口。";
+        ? "Standalone app, frame streaming only. Use macOS 14+ and Xcode Command Line Tools. Grant Screen Recording and Accessibility permissions and keep one visible main window per app."
+        : "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。开启屏幕录制和辅助功能权限，每款应用只留一个可见主窗口。";
     } else {
       $(".requirements").textContent = english
-        ? `Save your work first. The command starts ${app} or restarts it if local debugging is off.`
-        : `请先保存工作。共享命令会自动启动 ${app}，若已运行但未开启本地调试，会自动退出并重启。`;
+        ? `Start ${app} from the dashboard. If local debugging is off in a running app, save work before confirming a restart.`
+        : `在网页启动 ${app} 投屏。运行中的应用若未开启本地调试，请先保存工作，再确认重启。`;
     }
-    $("#launch").closest(".cmd").hidden = !native;
-    $("#launch").textContent = native ? "open -a " + button.textContent : "";
-    $("#share").textContent = "kitedock control " + id;
   };
 }
 const toast = $(".toast");

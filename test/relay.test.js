@@ -587,6 +587,13 @@ test(
     const done = once(v2, "close");
     stop();
     await done;
+    for (
+      let i = 0;
+      i < 50 && !methods.includes("Emulation.clearDeviceMetricsOverride");
+      i++
+    )
+      await wait(10);
+    assert.ok(methods.includes("Emulation.clearDeviceMetricsOverride"));
   },
 );
 test("multi-user configuration fails closed for missing or ambiguous grants", () => {
@@ -1390,3 +1397,79 @@ test("hiding offline devices preserves credentials and restores only on authenti
   assert.equal((await request("/api/revoke/" + d.id, a, "POST")).status, 200);
   assert.equal(await managed(), undefined);
 });
+
+test(
+  "management requires the paired OAuth owner, origin, allowed verbs, and the same live connection",
+  { timeout: 6000 },
+  async (t) => {
+    const provider = fakeMicrosoft();
+    const { login, dial, request, host } = await fixture(t, auto, provider);
+    const owner = await login(),
+      other = await login("second");
+    const d = await authorize(
+      "http://" + host,
+      "test",
+      () => {},
+      provider.sleep,
+    );
+    const health = (key = d.key, headers = {}) =>
+      fetch("http://" + host + "/api/cli/status", {
+        method: "POST",
+        headers: {
+          "X-Mirror-Device": d.id,
+          Authorization: "Bearer " + key,
+          ...headers,
+        },
+      });
+    assert.equal((await health(random())).status, 403);
+    assert.equal((await health(d.key, { Origin: origin })).status, 403);
+    assert.equal((await health(d.key, { Cookie: owner })).status, 403);
+    assert.deepEqual(await (await health()).json(), {
+      online: false,
+      apps: [],
+    });
+    const prefix = "/api/manage/" + d.id + "/codex/";
+    const send = (action, cookie = owner, site = origin) =>
+      request(prefix + action, cookie, "POST", site);
+    assert.equal((await send("start")).status, 409);
+    const ws = dial("/agent", {
+      "X-Mirror-Device": d.id,
+      Authorization: "Bearer " + d.key,
+    });
+    await once(ws, "open");
+    const report = async (row) => {
+      ws.send(JSON.stringify([{ id: "codex", online: false, ...row }]));
+      ws.ping();
+      await once(ws, "pong");
+    };
+    await report({});
+    assert.equal((await send("start")).status, 409);
+    await report({ state: "debugOff", enabled: true, version: "0.17.0" });
+    const status = await (await health()).json();
+    assert.equal(status.online, true);
+    assert.equal(status.apps[0].state, "debugOff");
+    assert.equal(status.apps[0].version, "0.17.0");
+    assert.equal((await send("start", other)).status, 403);
+    assert.equal(
+      (await send("start", owner, "https://other.example")).status,
+      403,
+    );
+    assert.equal((await send("restart")).status, 400);
+    assert.equal((await send("shell")).status, 400);
+    const receive = once(ws, "message"),
+      pending = send("start");
+    const [raw] = await receive;
+    const command = JSON.parse(raw);
+    assert.equal(command.action, "start");
+    assert.equal(command.app, "codex");
+    assert.equal((await send("start")).status, 409);
+    ws.send(JSON.stringify({ request: random(), result: "ok" }));
+    ws.send(JSON.stringify({ request: command.request, result: "changed" }));
+    assert.equal(JSON.parse((await pending).text).result, "changed");
+    const next = once(ws, "message"),
+      stop = send("stop");
+    await next;
+    ws.close();
+    assert.equal((await stop).status, 503);
+  },
+);

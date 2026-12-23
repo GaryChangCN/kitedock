@@ -42,15 +42,11 @@
 
    在自动打开的页面输入访问密码和终端显示的 8 位一次性码。看到 `Paired` 即完成，以后无需重复配对。
 
-3. **开始投屏**。先保存工作。Codex 和 DeepSeek Harness 未启用本地调试时可能重启。下面的命令同时投两个窗口，只需要一个时保留对应名称即可。
-
-   ```sh
-   kitedock control codex dsh
-   ```
+3. **网页启动投屏**。配对后，macOS 会自动启动后台服务，可以关闭配对终端。在「我的设备」选中 Mac 和应用，点击「启动投屏」。如果运行中的 Codex 或 DeepSeek Harness 未开启调试，请先保存工作，再确认重启。
 
 4. **在手机上查看**。打开同一个中继地址，输入访问密码，在「我的设备」中选择 Mac、应用和通道，点击「开始控制」。用「＋」添加第二个应用，再点「无限画布 → 多应用」即可并排查看。
 
-保持 Mac 唤醒、联网，保留中继和投屏进程。在投屏终端按 Ctrl+C 停止共享。重启中继后重新登录网页，设备配对会保留。
+保持 Mac 唤醒、联网，保持中继运行。网页「停止投屏」保留应用和窗口。重启中继后重新登录网页，设备配对会保留。
 
 ### 已有公网中继
 
@@ -59,12 +55,13 @@
 ```sh
 npm install -g kitedock
 kitedock device login mirror.example.org
-kitedock control codex
 ```
 
 ## 应用与通道
 
-| Mac 应用 | 共享命令 | 可用通道 |
+网页管理需要同时更新中继和 CLI。旧版已配对设备无需重新登录，先结束前台投屏，再运行一次 `kitedock service start`。如需改用以下前台命令，请先运行 `kitedock service stop`。
+
+| Mac 应用 | 前台命令 | 可用通道 |
 | --- | --- | --- |
 | Codex | `kitedock control codex` | DOM 流、画面流 |
 | DeepSeek Harness | `kitedock control dsh` | DOM 流、画面流 |
@@ -72,7 +69,7 @@ kitedock control codex
 | Antigravity 独立桌面版 | `kitedock control antigravity` | 单窗口画面流 |
 
 - **DOM 流**适合读代码、看长对话和选择文字。遇到排版、图片或动画显示不完整时可切换到**画面流**。
-- OpenCode 和 Antigravity 需 macOS 14+、Xcode 命令行工具，以及终端的屏幕录制和辅助功能权限。每款应用保留一个可见主窗口。
+- OpenCode 和 Antigravity 需 macOS 14+、Xcode 命令行工具，以及屏幕录制和辅助功能权限（后台服务与终端可能需要分别授权）。每款应用保留一个可见主窗口。
 - [无限画布](guides/usage.md#多应用无限画布)可缩放、平移和混排两种通道。默认只有当前标签保持连接。多应用模式下，蓝框标记接收输入的窗口。
 - [输入与剪贴板](guides/usage.md#输入与远端剪贴板)支持拼音、草稿和远端复制粘贴。应用内的复制粘贴使用 Mac 剪贴板，预览内容需主动获取。
 
@@ -80,9 +77,10 @@ kitedock control codex
 
 | 目标 | 命令 |
 | --- | --- |
+| 管理后台服务 | `kitedock service start / status / restart / stop` |
 | 查看配对、应用端口和窗口 | `kitedock status` |
 | 修改设备名称 | `kitedock device rename "工作电脑"` |
-| 停止当前用户的投屏，保留配对 | `kitedock control stop` |
+| 停止前台投屏并禁用后台服务，保留配对 | `kitedock control stop` |
 | 撤销设备并清除本机凭据 | `kitedock device logout` |
 | 检查或安装 npm 稳定版 | `kitedock update --check` / `kitedock update` |
 

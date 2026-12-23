@@ -1,7 +1,16 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, stat, writeFile, unlink } from "node:fs/promises";
+import { execFileSync, execFile } from "node:child_process";
+import {
+  mkdir,
+  stat,
+  writeFile,
+  unlink,
+  realpath,
+  readFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 
 const day = 24 * 60 * 60 * 1000;
 const stable = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
@@ -135,4 +144,44 @@ export function watchUpdates(current) {
     clearInterval(timer);
     controller.abort();
   };
+}
+
+// Web updates are limited to the running global npm installation. Never
+// accept a registry, package, executable, path or version from the relay.
+export async function updateService(
+  current,
+  {
+    request = fetch,
+    run = promisify(execFile),
+    installation = dirname(
+      fileURLToPath(new URL("../../cli.js", import.meta.url)),
+    ),
+  } = {},
+) {
+  const version = await latestVersion(request, 10000);
+  if (!newer(version, current)) return "current";
+  const npm = join(dirname(process.execPath), "npm");
+  const { stdout } = await run(npm, ["root", "--global"], { timeout: 10000 });
+  const root = join(stdout.trim(), "kitedock");
+  if ((await realpath(root)) !== root || root !== installation)
+    throw Error("Global npm install required");
+  await run(
+    npm,
+    [
+      "install",
+      "--global",
+      "kitedock@" + version,
+      "--registry=" + registry,
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+    ],
+    { timeout: 100000 },
+  );
+  if (
+    JSON.parse(await readFile(join(root, "package.json"), "utf8")).version !==
+    version
+  )
+    throw Error("Version mismatch");
+  return "updated";
 }

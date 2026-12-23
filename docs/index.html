@@ -112,17 +112,16 @@
         <ol>
           <li><h3>部署自己的中继</h3><p>可信局域网可用<a href="https://github.com/GaryChangCN/kitedock/blob/main/guides/lan.md">配对码模式</a>。公网推荐 HTTPS 和 Microsoft OAuth，按账号隔离设备。</p>
             <div class="links"><a href="https://github.com/GaryChangCN/kitedock#在-nas-部署">NAS 指南 <svg><use href="#out"/></svg></a><a href="https://github.com/GaryChangCN/kitedock#独立服务器部署">云服务器指南 <svg><use href="#out"/></svg></a></div></li>
-          <li><h3>在 Mac 上配对并开始投屏</h3><p>推荐 Node.js 24。把示例域名换成你的中继地址，局域网 HTTP 地址需带协议和端口。选择要共享的应用，按提示启动并共享窗口。</p></li>
-          <li><h3>从另一台设备打开浏览器</h3><p>访问自己的中继网址，用访问密码或同一个 Microsoft 账号登录。选择电脑、应用和通道，点击「开始控制」。</p></li>
+          <li><h3>在 Mac 上配对</h3><p>推荐 Node.js 24。把示例域名换成你的中继地址，局域网 HTTP 地址需带协议和端口。配对成功后后台服务会随用户登录自启，可以关闭配对终端。</p></li>
+          <li><h3>从另一台设备打开浏览器</h3><p>访问自己的中继网址，用访问密码或同一个 Microsoft 账号登录。在「我的设备」选中电脑和应用，点击「启动投屏」，再选择通道并连接。</p></li>
         </ol>
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · 终端</div>
           <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
-          <p class="requirements" aria-live="polite">请先保存工作。共享命令会自动启动 Codex，若已运行但未开启本地调试，会自动退出并重启。</p>
+          <p class="requirements" aria-live="polite">在网页启动 Codex 投屏。运行中的应用若未开启本地调试，请先保存工作，再确认重启。</p>
           <div class="cmd"><span>安装客户端</span><code>npm i -g kitedock</code><button class="copy" aria-label="复制安装命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>首次配对</span><code>kitedock device login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd" hidden><span>打开独立桌面版</span><code id="launch"></code><button class="copy" aria-label="复制启动应用命令"><svg><use href="#copy"/></svg></button></div>
-          <div class="cmd"><span>保持前台运行，按 Ctrl+C 停止共享</span><code id="share">kitedock control codex</code><button class="copy" aria-label="复制共享命令"><svg><use href="#copy"/></svg></button></div>
+          <div class="cmd"><span>旧版已配对设备升级后，先结束前台投屏，再运行一次</span><code>kitedock service start</code><button class="copy" aria-label="复制服务命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>可选 · 查看配对、端口和窗口状态</span><code>kitedock status</code><button class="copy" aria-label="复制状态命令"><svg><use href="#copy"/></svg></button></div>
         </div>
       </div>
@@ -132,7 +131,12 @@
         <div class="eyebrow">CHANGELOG</div>
         <h2 id="changes-title">更新日志</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.16.0">v0.16.0</a><span>最新版</span><time datetime="2026-12-22">2026.12.22</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.17.0">v0.17.0</a><span>最新版</span><time datetime="2026-12-23">2026.12.23</time></div>
+          <h3>从网页管理 Mac 上的应用</h3>
+          <p>配对后后台服务随 macOS 用户登录启动。网页可分别启停投屏、查看调试状态并确认重启。浏览器按设备和应用记住缩放比例，断开后 Mac 恢复原始布局。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.16.0">v0.16.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>用访问密码和配对码开始投屏</h3>
           <p>在可信局域网运行 <code>kitedock relay pairing</code>，无需配置 OAuth。浏览器用访问密码登录，Mac 通过 8 位一次性码加入。默认 HTTP 未加密，请勿暴露到公网。</p>
           <p>支持在 HTTPS 反向代理后使用配对码。已有 Microsoft OAuth 中继保持原有登录方式和设备配对。</p>
@@ -205,7 +209,7 @@
         <details open><summary>电脑合盖、休眠了还能连吗？</summary><p>被控 Mac 需要保持唤醒、联网，应用和 KiteDock 客户端都要在运行。合盖后如果进入休眠，连接会中断。中继负责登录、设备管理和转发连接，任务仍在 Mac 上运行。</p></details>
         <details><summary>和只同步对话的远程工具有什么区别？</summary><p>只收发消息时，聊天界面就够了。KiteDock 让你直接操作桌面应用的主窗口，可以切换会话、展开文件改动、点击操作按钮。独立弹窗和系统级界面可能无法显示。</p></details>
         <details><summary>DOM 流和画面流怎么选？</summary><p>OpenCode 和 Antigravity 独立桌面版目前只支持画面流。使用 Codex 和 DeepSeek Harness 读代码、选文字、看长对话，先用 DOM 流。它在浏览器里重建界面，后续只传变化。看图、动画或遇到排版不完整时，切换到直接传输应用画面的画面流。</p></details>
-        <details><summary>能看到其他窗口吗？控制权限有多大？</summary><p>默认共享范围是你启动共享的应用主窗口。获准的控制者可以读取其中的内容、输入文字和批准请求，可能借助应用访问文件或执行命令。请只授权可信账号。<a href="https://github.com/GaryChangCN/kitedock#安全与撤销">安全与撤销指南 ↗</a></p></details>
+        <details><summary>能看到其他窗口吗？控制权限有多大？</summary><p>后台服务允许获授权的用户启动、重启和投屏受支持的应用，以及更新客户端。获准的控制者可以读取其中的内容、输入文字和批准请求，可能借助应用访问文件或执行命令。请只授权可信账号。<a href="https://github.com/GaryChangCN/kitedock#安全与撤销">安全与撤销指南 ↗</a></p></details>
         <details><summary>连接需要打洞吗？流量经过哪里？</summary><p>Mac 主动通过 WSS 连接自托管中继，浏览器也连接这台中继，双方经它转发画面和输入。无需在 Mac 所在的网络做端口映射或打洞。中继可以接触会话内容，请部署在你信任的主机上。</p></details>
         <details><summary>可以直接用这个网站连接吗？</summary><p>这里是静态产品介绍页。请先部署自己的中继，再从中继地址登录。控制端用浏览器，被控端用 Mac。OpenCode 和 Antigravity 需要 0.9.0 或更高版本的客户端和中继。</p></details>
       </div>

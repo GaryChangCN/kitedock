@@ -311,3 +311,80 @@ test("pairing is independent of the network and CLI approval stays on the config
   );
   assert.equal(d.provider, "pairing");
 });
+
+test(
+  "pairing dashboard manages two apps independently and cannot open a stopped stream",
+  { timeout: 7000 },
+  async (t) => {
+    const { start } = await import("../src/cli/client.js");
+    const { manager, selection } = await import("../src/cli/manager.js");
+    const { devices } = await import("../src/desktop/devices.js");
+    const { base, request, dial } = await fixture(t);
+    const directory = mkdtempSync(join(tmpdir(), "kd-controls-"));
+    t.after(() => rmSync(directory, { force: true, recursive: true }));
+    let approval, cookie;
+    const d = await authorize(
+      base,
+      "demo",
+      (code) => (approval = code),
+      async () => {
+        const result = await request("/pair", { password, code: approval });
+        cookie = result.headers.get("set-cookie").split(";")[0];
+      },
+    );
+    const states = { codex: "debugOff", dsh: "stopped" };
+    const m = manager({
+      version: "0.17.0",
+      grants: selection(d, directory),
+      inspect: async (a) => states[a.id] || "missing",
+      launch: async (a, action) => {
+        if (states[a.id] === "debugOff" && action !== "restart")
+          return "changed";
+        states[a.id] = "ready";
+        return "ok";
+      },
+    });
+    let ready;
+    const connected = new Promise((r) => (ready = r));
+    const disconnect = start({
+      ...d,
+      url: base.replace("http", "ws"),
+      apps: devices[0].apps,
+      manager: m,
+      log: () => ready(),
+      resolve: async () => {
+        throw Error("no real apps");
+      },
+    });
+    t.after(disconnect);
+    await connected;
+    const rows = async () =>
+      (await (await request("/api/paired", null, cookie)).json()).devices[0]
+        .apps;
+    for (let i = 0; i < 60 && !(await rows()); i++)
+      await new Promise((r) => setTimeout(r, 10));
+    const act = async (app, action) =>
+      (
+        await (
+          await fetch(base + "/api/manage/" + d.id + "/" + app + "/" + action, {
+            method: "POST",
+            headers: { cookie, origin: site, "X-KiteDock-Confirm": action },
+          })
+        ).json()
+      ).result;
+    assert.equal(await act("codex", "start"), "changed");
+    assert.equal(await act("codex", "restart"), "ok");
+    assert.equal(await act("dsh", "start"), "ok");
+    assert.equal((await rows()).filter((a) => a.online).length, 2);
+    assert.equal(await act("codex", "stop"), "ok");
+    assert.deepEqual(
+      (await rows()).filter((a) => a.online).map((a) => a.id),
+      ["dsh"],
+    );
+    const ws = dial("/mirror/" + d.id + "/codex/dom", {
+      Origin: site,
+      Cookie: cookie,
+    });
+    assert.match((await once(ws, "error"))[0].message, /403/);
+  },
+);

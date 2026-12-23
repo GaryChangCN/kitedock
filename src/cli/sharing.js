@@ -60,6 +60,20 @@ export function listenForStop(stop, pairing) {
   return cleanup;
 }
 
+export function hasForegroundShare() {
+  if (!existsSync(directory)) return false;
+  return readdirSync(directory).some((name) => {
+    const match = /^share-([1-9]\d{0,8})-[a-f0-9]{24}$/.exec(name);
+    if (!match) return false;
+    try {
+      process.kill(Number(match[1]), 0);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function stopShares() {
   if (!existsSync(directory)) return 0;
   const pending = [];

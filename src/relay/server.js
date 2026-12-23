@@ -1,3 +1,4 @@
+import { readStatus, dispatch } from "./management.js";
 import { readLabel } from "../shared/label.js";
 import { invitations } from "./invite.js";
 import { pairing } from "./pairing.js";
@@ -103,6 +104,7 @@ export function relay(env = process.env, identify, provider) {
     if (
       path.startsWith("/api/cli/") ||
       path === "/api/paired" ||
+      path.startsWith("/api/manage/") ||
       path.startsWith("/api/hide/") ||
       path.startsWith("/api/restore/") ||
       path.startsWith("/api/revoke/")
@@ -180,12 +182,35 @@ export function relay(env = process.env, identify, provider) {
     if (path === "/api/paired" && req.method === "GET" && session) {
       return send(200, {
         user: session.login,
-        devices: paired
-          .list(session)
-          .map((row) => ({ ...row, online: agents.has(row.id) })),
+        devices: paired.list(session).map((row) => {
+          const agent = agents.get(row.id);
+          return {
+            ...row,
+            online: !!agent,
+            ...(agent?.apps.some((a) => a.state) ? { apps: agent.apps } : {}),
+          };
+        }),
       });
     }
     if (req.method !== "POST") return send(403);
+    const command =
+      /^\/api\/manage\/(kd_[a-f0-9]{32})\/([a-z]+)\/([a-z]+)$/.exec(path);
+    if (command) {
+      const [, id, app, operation] = command;
+      if (
+        !session ||
+        req.headers.origin !== config.origin ||
+        !paired.canView(session, id)
+      )
+        return send(403);
+      return dispatch(
+        agents.get(id),
+        app,
+        operation,
+        req.headers["x-kitedock-confirm"] === operation,
+        send,
+      );
+    }
     const action = /^\/api\/(revoke|hide|restore)\/([^/]+)$/.exec(path);
     if (action) {
       if (!session || req.headers.origin !== config.origin) return send(403);
@@ -218,6 +243,15 @@ export function relay(env = process.env, identify, provider) {
       )?.[1];
       if (!handle) return send(403);
       return send(...(await paired.poll(handle)));
+    }
+    // Device-side health checks can verify registration and the last
+    // reported app states without a browser session or a second agent.
+    if (path === "/api/cli/status") {
+      const id = device(req, config, paired);
+      if (!id || config.keys.has(id)) return send(403);
+      const agent = agents.get(id);
+      const online = agent?.ws.readyState === 1;
+      return send(200, { online, apps: online ? agent.apps : [] });
     }
     if (path === "/api/cli/rename") {
       const id = device(req, config, paired);
@@ -263,25 +297,39 @@ export function relay(env = process.env, identify, provider) {
       if (binary || raw.length > 1024) return ws.close(1008);
       try {
         const info = JSON.parse(raw);
+        if (!Array.isArray(info) && typeof info?.request === "string") {
+          if (agent.pending?.request === info.request)
+            agent.pending.reply(info.result);
+          return;
+        }
         if (!Array.isArray(info) || info.length > applications.size)
           throw Error();
         const apps = new Map();
-        for (const { id, online } of info) {
+        for (const row of info) {
+          const { id, online } = row;
           if (!applications.has(id) || typeof online !== "boolean")
             throw Error();
           apps.set(id, {
             id,
             label: applications.get(id).label,
             online,
+            ...readStatus(row),
             channels: applications.get(id).channels,
           });
         }
         agent.apps = [...apps.values()];
+        for (const app of agent.apps) {
+          if (app.state && !app.enabled) {
+            const active = current.get(id + "/" + app.id);
+            if (active?.agent === agent) finish(active, 4014);
+          }
+        }
       } catch {
         ws.close(1008);
       }
     });
     ws.once("close", () => {
+      agent.pending?.cancel();
       if (agents.get(id) === agent) agents.delete(id);
       for (const s of streams.values()) if (s.agent === agent) finish(s);
     });
@@ -373,7 +421,7 @@ export function relay(env = process.env, identify, provider) {
         if (progress) s.viewer.send('{"type":"desktopReady"}');
         forwardDesktop(ws, s.viewer);
         ws.once("close", (code) =>
-          finish(s, [4008, 4011, 4012].includes(code) ? code : 4010),
+          finish(s, [4008, 4011, 4012, 4014].includes(code) ? code : 4010),
         );
       });
     }
@@ -390,7 +438,10 @@ export function relay(env = process.env, identify, provider) {
       !agent ||
       agent.ws.readyState !== 1 ||
       !agent.apps.some(
-        (a) => a.id === match[2] && a.channels.includes(match[3]),
+        (a) =>
+          a.id === match[2] &&
+          (!a.state || a.online) &&
+          a.channels.includes(match[3]),
       )
     )
       return deny();

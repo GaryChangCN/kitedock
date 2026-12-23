@@ -6,7 +6,7 @@ import { applications } from "./apps.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
-import { openStream, stopStream } from "./stream.js";
+import { openStream, stopStream, zoomSteps as steps } from "./stream.js";
 const $ = (s) => document.querySelector(s);
 const view = $("#viewport"),
   keys = $("#keys"),
@@ -557,8 +557,6 @@ function focusTile(tile, touch = false) {
   keyboard.reset();
   keys.blur();
   click = null;
-  clearTimeout(zoomTimer);
-  zoomTimer = null;
   const old = active;
   old.mirror?.resetPointer();
   for (const key of Object.keys(input)) old.surface[key] = null;
@@ -605,8 +603,6 @@ function toggleToolbar(folded) {
 $("#expand").onclick = () => toggleToolbar(false);
 $("#collapse").onclick = () => toggleToolbar(true);
 const tools = $("#tools");
-const steps = [67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
-let zoomTimer;
 function labelZoom() {
   $("#resolution").textContent = live
     ? active.width + " × " + active.height
@@ -616,7 +612,7 @@ function labelZoom() {
     "aria-label",
     "远端缩放 " + active.remoteZoom + "%，点击还原",
   );
-  const locked = !active.canZoom || !live || !!zoomTimer || !!awaiting;
+  const locked = !active.canZoom || !live || !!active.pendingZoom || !!awaiting;
   $("#smaller").disabled = locked || active.remoteZoom === steps[0];
   $("#larger").disabled = locked || active.remoteZoom === steps.at(-1);
   $("#normal").disabled = locked || active.remoteZoom === 100;
@@ -649,15 +645,10 @@ window.addEventListener("resize", () => {
   if (tools.matches(":popover-open")) placeTools();
 });
 function changeZoom(step) {
-  if (!active.canZoom || zoomTimer || !live || pausedAt || awaiting) return;
+  if (!live || pausedAt || awaiting || document.hidden || $("#routes").open)
+    return;
   const percent = step ? steps[steps.indexOf(active.remoteZoom) + step] : 100;
-  if (!percent || percent === active.remoteZoom) return;
-  send({ type: "zoom", percent });
-  zoomTimer = setTimeout(() => {
-    zoomTimer = null;
-    labelZoom();
-    $("#toolNote").textContent = "未收到响应，请刷新画面";
-  }, 3500);
+  active.setZoom?.(percent);
   labelZoom();
 }
 $("#smaller").onclick = () => changeZoom(-1);
@@ -714,8 +705,6 @@ function status(name, title = "", description = "", spin = false) {
     tools.hidePopover();
     clipPanel.hidePopover();
     if (board.enabled) board.close();
-    clearTimeout(zoomTimer);
-    zoomTimer = null;
     cancelGesture();
     click = null;
     resetEdits();
@@ -856,6 +845,12 @@ function startTile(tile, recovering, attempt = 0) {
   openStream(tile, {
     viewerId,
     recovering,
+    storageKey: tabsKey,
+    zoomTimeout() {
+      if (tile !== active) return;
+      labelZoom();
+      $("#toolNote").textContent = "未收到响应，请刷新画面";
+    },
     cached: lastStyle?.target === target ? lastStyle : null,
     saveStyle(style) {
       if (tile === active && profileKey) lastStyle = style;
@@ -895,8 +890,6 @@ function startTile(tile, recovering, attempt = 0) {
       if (packet.type === "clipboard") return showClip(packet);
       if (packet.type === "quality") return showQuality();
       if (packet.type === "zoom") {
-        clearTimeout(zoomTimer);
-        zoomTimer = null;
         labelZoom();
         if (packet.failed) $("#toolNote").textContent = "此应用暂不支持缩放";
       }
@@ -920,7 +913,7 @@ function startTile(tile, recovering, attempt = 0) {
     },
     closed(e) {
       if (tile === active) return activeClosed(e, attempt, target);
-      failed(e.code === 4001 ? "已占用" : "点击重试");
+      failed(e.code === 4014 ? "已停止投屏" : e.code === 4001 ? "已占用" : "点击重试");
     },
   });
 }
@@ -938,6 +931,7 @@ function activeClosed(e, attempt, target) {
           location.replace("/");
       })
       .catch(() => {});
+  if (e.code === 4014) return choose("已停止此应用的投屏。可在「我的设备」重新启动投屏。");
   if (e.code === 4001)
     return choose("另一页面正在控制这个应用。如需切回，请选择「接管控制」。");
   if (e.code === 4013)

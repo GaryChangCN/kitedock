@@ -1,3 +1,4 @@
+import { appNote, controls } from "./controls.js";
 import "./activity.js";
 import { hideDevice, forgetStoredDevice } from "./workspace.js";
 import { setupGuide } from "./setup.js";
@@ -7,14 +8,22 @@ const list = document.getElementById("computers");
 setupGuide(document.getElementById("instructions"), {
   finish: () => location.assign("/"),
 });
-async function load() {
+let previous,
+  generation = 0;
+async function load(force = true) {
+  const revision = ++generation;
   const response = await fetch("/api/paired");
   if (response.status === 403) return location.replace("/");
   if (!response.ok) throw Error();
   const { devices, user } = await response.json();
+  if (revision !== generation) return;
+  const snapshot = JSON.stringify(devices);
+  if (!force && previous === snapshot) return;
+  previous = snapshot;
   account.textContent = devices.length + " 台已配对电脑";
   list.replaceChildren();
-  for (const { id, label, online, hidden } of devices) {
+  for (const device of devices) {
+    const { id, label, online, hidden } = device;
     const item = document.createElement("li"),
       name = document.createElement("strong"),
       state = document.createElement("span"),
@@ -81,7 +90,48 @@ async function load() {
       item.append(restore);
     }
     item.append(revoke);
+    if (online && device.apps) {
+      const service = document.createElement("div");
+      service.className = "manage-controls service-line";
+      controls(service, device, null, load);
+      item.append(service);
+      for (const app of device.apps.filter((a) => a.state)) {
+        const row = document.createElement("div"),
+          title = document.createElement("b"),
+          status = document.createElement("span"),
+          panel = document.createElement("div");
+        row.className = "managed-app";
+        title.textContent = app.label;
+        status.textContent = appNote(app);
+        status.classList.toggle("online", app.online);
+        row.append(title, status);
+        if (app.online) {
+          const link = document.createElement("a");
+          link.href = "/#device=" + id + "/" + app.id;
+          link.textContent = "进入投屏 →";
+          row.append(link);
+        }
+        panel.className = "manage-controls";
+        controls(panel, device, app, load);
+        row.append(panel);
+        item.append(row);
+      }
+    } else if (online) {
+      const note = document.createElement("div");
+      note.className = "service-note";
+      note.textContent =
+        "前台共享或旧版客户端。使用新版 CLI 停止前台共享，再运行 kitedock service start 开启网页管理。";
+      item.append(note);
+    }
     list.append(item);
   }
 }
 load().catch(() => (account.textContent = "暂时无法加载，请刷新后重试。"));
+
+setInterval(() => {
+  if (!document.hidden)
+    load(false).catch(() => {
+      previous = null;
+      account.textContent = "正在重新连接…";
+    });
+}, 5000);

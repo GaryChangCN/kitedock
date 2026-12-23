@@ -2,7 +2,18 @@
 
 [Back to README](../README.en.md) · [简体中文](usage.md)
 
+## Manage apps in the browser
+
+After pairing with a trusted relay, macOS starts a per-user LaunchAgent at login. You can close the pairing terminal. Keep the Mac awake and signed in. In pairing code mode everyone with the password can manage all paired computers. OAuth management is scoped to the owning account.
+
+- In My devices choose the computer and an app, then start casting. Each app is independent. The agent remembers enabled apps for this pairing. Restarting the service checks existing windows without opening or quitting apps.
+- If an update disabled local debugging (CDP), save work before confirming **Restart and enable debugging**. A normal start never quits an app. Stopping a cast leaves the window and any debugging port open.
+- Checking for updates in the dashboard can install a newer stable CLI from npm and restart the service. The installation must be a global npm package. Keep another way to reach the computer when updating. Native apps may require separate macOS permissions for the service.
+- For existing pairings stop the foreground client and run `kitedock service start` once. Use `kitedock service status`, `kitedock service restart` or `kitedock service stop` to inspect, reload or disable it. Run stop before using the foreground commands below. Logging out with `kitedock device logout` uninstalls the service.
+
 ## Apps and streams
+
+The following instructions describe optional foreground mode.
 
 | Mac app | Command | Streams |
 | --- | --- | --- |
@@ -48,7 +59,7 @@ Click the four-way arrow for a single window. Enable Move to drag the canvas and
 
 With two or more tabs, choose Multi-app to display DOM and frame streams together. Version 0.16.0 and later preserve each window’s aspect ratio. The first click on an inactive window selects it. The blue outline marks the only window receiving input. Tabs can also select a window. Extra connections use more bandwidth and processing power. Exiting multi-app mode keeps only the active connection. Reloading starts in single-app mode.
 
-The device list refreshes every 15 seconds while visible. Use **+** to add a tab or click the stream name to change modes. Each tab represents one app on one Mac. By default only the active tab connects. Tab order, device IDs, app names and modes are stored per account in localStorage. Click a saved tab to reconnect. Disconnect keeps the tab, while × removes it. Only one viewer controls an app at a time. Explicit takeover disconnects the previous viewer.
+The device list refreshes every 5 seconds while visible. The service probes apps every 15 seconds. Use **+** to add a tab or click the stream name to change modes. Each tab represents one app on one Mac. By default only the active tab connects. Tab order, device IDs, app names and modes are stored per account in localStorage. Click a saved tab to reconnect. Disconnect keeps the tab, while × removes it. Only one viewer controls an app at a time. Explicit takeover disconnects the previous viewer.
 
 <details>
 <summary>Single-window example with a Codex conversation and file changes</summary>
@@ -73,7 +84,7 @@ Basic clipboard support requires 0.13.0 or later on both ends. Selection checks 
 
 Right-clicks reach the remote app. In-page menus can appear in the stream. Separate macOS menus may only appear on the Mac.
 
-The magnifier controls remote app zoom from 67% to 200% where supported. Disconnecting restores the layout. The browser can fit the image or use its original size. Refreshing a stream keeps other tabs, sign-in and unsent drafts. Sent input is never replayed.
+The magnifier controls remote app zoom from 67% to 200% where supported. The browser remembers confirmed zoom levels per account, device and app across DOM and frame streams. Disconnecting restores the original layout on the Mac. Reconnecting reapplies the saved zoom. Click the percentage to reset to 100% and clear that preference. The browser can fit the image or use its original size. Refreshing a stream keeps other tabs, sign-in and unsent drafts. Sent input is never replayed.
 
 Hidden tabs pause supported DOM connections for up to 90 seconds. Input resumes after synchronization. Expired or invalid sessions resync fully. Frame streams and older clients reconnect when visible again. A manual stop stays stopped.
 
@@ -113,6 +124,6 @@ Changing or clearing the pairing stops shares that use the previous credentials.
 
 Pairing code sessions skip background update checks. Run `kitedock update --check` to check for a stable release manually.
 
-From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Stop the old share with Ctrl+C and start it again to use the new code. Arrange a backup connection before stopping your only remote link.
+From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Run `kitedock service restart` after a manual CLI update, or restart foreground sharing if applicable. Arrange a backup connection before stopping your only remote link.
 
 An interactive Microsoft-paired session checks npm for updates at most once a day per Mac user. It sends no pairing data, app content or relay address. Set `NO_UPDATE_NOTIFIER=1` to opt out. CI and noninteractive sessions skip notices by default.

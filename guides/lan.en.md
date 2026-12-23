@@ -60,7 +60,7 @@ Standalone relays can set `KITEDOCK_AUTH=pairing`, `PUBLIC_ORIGIN`, `KITEDOCK_DB
    ```
 
 2. Enter the relay password and the eight-digit terminal code at `/pair`. A signed-in browser only needs the code. It is valid once for five minutes. Use `--no-open` to open the URL manually on your phone. Only confirm requests you initiated.
-3. Wait for `Paired` in the terminal. Save your work, then run `node cli.js control codex dsh`. Use one name to cast just one app. Keep the relay and casting processes running and the Mac awake.
+3. Wait for `Paired` in the terminal. Choose apps in My devices and start casting. Save work before confirming any restart. Keep the relay running and the Mac awake.
 4. Open the same relay URL on the phone. Sign in with the relay password and select the device and app. Next time, start at step 3. A relay restart ends browser sessions and retains paired devices.
 
 One pairing is stored per OS user in `~/.kitedock/device.json`. **Switching from a public relay stops shares using the old pairing.** Arrange another way to reach the Mac before switching. Starting a LAN relay alone leaves the pairing untouched.

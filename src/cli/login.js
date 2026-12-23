@@ -242,9 +242,8 @@ export async function login(v, ask) {
       "Could not save credentials. Check the device list on your server.",
     );
   }
-  console.log(
-    "Paired " + d.label + ". Run kitedock to select which apps to share.",
-  );
+  console.log("Paired " + d.label + ".");
+  return d;
 }
 export async function rename(label) {
   const d = credentials();

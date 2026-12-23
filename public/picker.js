@@ -1,3 +1,4 @@
+import { appNote, controls } from "./controls.js";
 import { applications } from "./apps.js";
 import { hideDevice } from "./workspace.js";
 import { setupGuide } from "./setup.js";
@@ -144,7 +145,14 @@ export function picker({
     add.setAttribute("aria-expanded", guiding);
     instructions.hidden = !guiding;
     $("#details").hidden = guiding;
-    $("#setupHelp").hidden = !relay || !d || !!app?.online;
+    const reload = async () => {
+      request?.abort();
+      request = null;
+      await load(true);
+    };
+    controls($("#serviceControls"), d, null, reload);
+    controls($("#appControls"), d, app, reload);
+    $("#setupHelp").hidden = !relay || !d || !!app?.online || !!app?.state;
     if (guiding)
       guide.update(
         error ||
@@ -186,7 +194,7 @@ export function picker({
         selectApp();
         render();
       },
-      "尚无设备。在电脑上运行 kitedock 登录并选择共享的应用。",
+      "尚无设备。在 Mac 上登录 KiteDock 即可开始。",
       relay ? removeOffline : null,
     );
     options(
@@ -194,7 +202,7 @@ export function picker({
       apps.map((a) => ({
         ...a,
         note: !a.online
-          ? "未就绪"
+          ? appNote(a)
           : sameApp(a.id)
             ? "当前控制"
             : viewing(draft.host, a.id)
@@ -212,7 +220,7 @@ export function picker({
       !d
         ? "等待选择在线设备"
         : d.offline
-          ? "此设备离线，请在这台电脑上启动 kitedock。"
+          ? "设备离线，请在 Mac 上检查 kitedock service status。"
           : "正在等待客户端上报应用…",
     );
     if (app)
@@ -244,28 +252,30 @@ export function picker({
       error ||
       (!app
         ? ""
-        : !app.online
-          ? applications.get(app.id)?.native
-            ? "请在当前 Mac 桌面保留一个可见的 " +
-              app.label +
-              " 主窗口，并检查终端的屏幕录制和辅助功能权限。"
-            : relay
-              ? "请在被控 Mac 上运行 kitedock status 查看端口和窗口状态。需要重启应用时，先保存工作，再重新运行共享命令。"
-              : "请确认 " + app.label + " 已开启本地调试并打开主窗口。"
-          : takeover
-            ? "接管后，另一页面会断开。"
-            : same
-              ? "选择其他应用或通道以切换连接。"
-              : viewing(draft.host, draft.app)
-                ? "此应用已在画布中。"
-                : adding
-                  ? "加入画布后，点击窗口切换控制。"
-                  : current
-                    ? "当前桌面将保留在标签栏，切回时重新连接。"
-                    : "将通过 " +
-                      streamName(draft.mode) +
-                      " 连接 " +
-                      app.label);
+        : !app.online && app.state
+          ? "选择上方操作，投屏就绪后即可连接。"
+          : !app.online
+            ? applications.get(app.id)?.native
+              ? "请在当前 Mac 桌面保留一个可见的 " +
+                app.label +
+                " 主窗口，并检查终端的屏幕录制和辅助功能权限。"
+              : relay
+                ? "请在被控 Mac 上运行 kitedock status 查看端口和窗口状态。需要重启应用时，先保存工作，再重新运行共享命令。"
+                : "请确认 " + app.label + " 已开启本地调试并打开主窗口。"
+            : takeover
+              ? "接管后，另一页面会断开。"
+              : same
+                ? "选择其他应用或通道以切换连接。"
+                : viewing(draft.host, draft.app)
+                  ? "此应用已在画布中。"
+                  : adding
+                    ? "加入画布后，点击窗口切换控制。"
+                    : current
+                      ? "当前桌面将保留在标签栏，切回时重新连接。"
+                      : "将通过 " +
+                        streamName(draft.mode) +
+                        " 连接 " +
+                        app.label);
     $("#hint").classList.toggle(
       "warning",
       !!error || !!takeover || (!!app && !valid),
@@ -393,6 +403,18 @@ export function picker({
     guiding = false;
     current = active;
     explicit = !!preferred;
+    if (!preferred && !current) {
+      const match = /^#device=(kd_[a-f0-9]{32})\/([a-z]+)$/.exec(location.hash);
+      if (match) {
+        preferred = {
+          host: match[1],
+          app: match[2],
+          mode: saved("mirror.mode", "dom"),
+        };
+        explicit = true;
+        history.replaceState(null, "", location.pathname);
+      }
+    }
     draft = preferred
       ? { ...preferred }
       : {
@@ -413,7 +435,7 @@ export function picker({
     start.disabled = true;
     $("#hint").textContent = "正在刷新设备列表…";
     load(true);
-    timer = setInterval(load, 15000);
+    timer = setInterval(load, 5000);
   }
   return { open, close };
 }

@@ -10,6 +10,7 @@ const viewer = [
   "keyboard.js",
   "editing.js",
   "picker.js",
+  "controls.js",
   "setup.js",
   "network.js",
   "apps.js",
