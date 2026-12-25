@@ -1,3 +1,4 @@
+import { workbench, workbenchFonts } from "./vscode.js";
 import { allowedEdit, shortcut } from "../../public/editing.js";
 import { gzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
@@ -185,6 +186,11 @@ export function observeDocument(limit) {
     const el = document.activeElement;
     const field = formField(el);
     const rich = !!el?.isContentEditable;
+    const monaco =
+      el?.matches?.(".native-edit-context,textarea.inputarea") &&
+      el.closest(".monaco-editor");
+    const context = monaco && el.editContext;
+    const terminal = field && el.classList?.contains("xterm-helper-textarea");
     const sensitive = field && el.type === "password";
     const sel = document.getSelection();
     const range = !field && sel?.rangeCount ? sel.getRangeAt(0) : null;
@@ -199,18 +205,29 @@ export function observeDocument(limit) {
       !locked &&
       (field
         ? !el.readOnly && !el.matches(":disabled")
-        : rich &&
-          !!range &&
-          !!inEditor(range.startContainer) &&
-          !!inEditor(range.endContainer));
+        : !!context ||
+          (rich &&
+            !!range &&
+            !!inEditor(range.startContainer) &&
+            !!inEditor(range.endContainer)));
     const state = {
       id,
-      kind: field ? el.localName : rich ? "contenteditable" : "document",
+      kind: monaco
+        ? "monaco"
+        : terminal
+          ? "terminal"
+          : field
+            ? el.localName
+            : rich
+              ? "contenteditable"
+              : "document",
       writable,
       protected: !!sensitive,
       selected: 0,
     };
-    if (field && !sensitive && el.selectionStart !== null) {
+    if (context) {
+      state.selected = context.selectionEnd - context.selectionStart;
+    } else if (field && !sensitive && el.selectionStart !== null) {
       state.start = el.selectionStart;
       state.end = el.selectionEnd;
       state.direction = el.selectionDirection;
@@ -218,8 +235,13 @@ export function observeDocument(limit) {
     } else if (range && !range.collapsed) {
       state.selected = range.toString().length;
     }
+    // Monaco can clear EditContext between keystrokes. Its own cursor
+    // still moves, even when the browser selection stays at (0, 0).
+    const cursor = monaco && monaco.querySelector(".cursors-layer .cursor");
     const signature = JSON.stringify([
       state,
+      context && [context.selectionStart, context.selectionEnd],
+      cursor && [cursor.style.left, cursor.style.top],
       range && [
         ids.get(sel.anchorNode),
         sel.anchorOffset,
@@ -227,7 +249,7 @@ export function observeDocument(limit) {
         sel.focusOffset,
       ],
     ]);
-    const value = field && !sensitive ? el.value : undefined;
+    const value = field && !sensitive ? el.value : context?.text;
     if (signature !== lastSignature || value !== lastValue) {
       editRevision++;
       lastSignature = signature;
@@ -244,7 +266,11 @@ export function observeDocument(limit) {
   function editEvent(event) {
     if (event.type === "input") editRevision++;
     if (!edit || !event.isTrusted) return;
-    if (event.type === "input" && event.target === edit.target) {
+    if (event.type === "textupdate" && event.target === edit.context) {
+      edit.changed = true;
+      editRevision++;
+      if (edit.op === "insert") edit.parts.push(event.text);
+    } else if (event.type === "input" && event.target === edit.target) {
       edit.changed = true;
       // Chromium may split a single insertText at line breaks and send
       // a null data event for each paragraph boundary.
@@ -262,11 +288,16 @@ export function observeDocument(limit) {
       return null;
     }
     edit = { op, target: document.activeElement, state, parts: [] };
+    if (state.kind === "monaco" && edit.target.editContext) {
+      edit.context = edit.target.editContext;
+      edit.context.addEventListener("textupdate", editEvent);
+    }
     if (op === "insert" && state.start !== undefined) edit.before = lastValue;
     return state;
   }
   function finishEdit(id, error, text) {
     const current = edit;
+    edit?.context?.removeEventListener("textupdate", editEvent);
     edit = null;
     let status = error || "unconfirmed";
     if (!error && current) {
@@ -537,6 +568,7 @@ export function observeDocument(limit) {
     document.removeEventListener("change", mark, true);
     for (const name of editEvents)
       document.removeEventListener(name, editEvent, true);
+    edit?.context?.removeEventListener("textupdate", editEvent);
     edit = null;
     for (const event of selectionEvents)
       document.removeEventListener(event, selectionChanged, true);
@@ -736,6 +768,7 @@ export function domStream(cdp, client, onSize, modern = false) {
   let seq = -1,
     objectId,
     frameId,
+    iconCSS = "",
     timer,
     stopped = false,
     paused = false,
@@ -1142,6 +1175,7 @@ export function domStream(cdp, client, onSize, modern = false) {
           result.value && Date.now() - started < 15 ? consecutive + 1 : 0;
         if (result.value) {
           const packet = result.value;
+          if (packet.css && iconCSS) packet.css += "\n" + iconCSS;
           if (packet.root) {
             packet.canPause = true;
             if (modern)
@@ -1189,6 +1223,15 @@ export function domStream(cdp, client, onSize, modern = false) {
         contextId: executionContextId,
         expression: "(" + observeDocument.toString() + ")(" + maxBytes + ")",
       });
+      if (workbench.test(frameTree.frame.url)) {
+        const fonts = await rpc("Runtime.evaluate", {
+          contextId: executionContextId,
+          expression: "(" + workbenchFonts.toString() + ")()",
+          awaitPromise: true,
+          returnByValue: true,
+        }).catch(() => null);
+        iconCSS = fonts?.result?.value ?? "";
+      }
       objectId = result.objectId;
       if (!objectId) throw Error("Missing document");
       tick();

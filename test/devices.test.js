@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalog, route } from "../src/desktop/devices.js";
+import { catalog, route, devices } from "../src/desktop/devices.js";
 
 const machines = ["laptop", "studio"].map((id) => ({
   id,
@@ -36,4 +36,43 @@ test("reject missing devices, unregistered apps and arbitrary CDP URLs", () => {
     "/mirror/local/../dom",
   ])
     assert.equal(route(path, machines), undefined);
+});
+
+test("VS Code casts only workbench windows and requires a specific window on both channels", async () => {
+  const app = devices[0].apps.find((a) => a.id === "vscode");
+  const prefix =
+    "vscode-file://vscode-app/Applications/Visual%20Studio%20Code.app/Contents/Resources/app/out/vs/code/electron-browser/";
+  const workbench = prefix + "workbench/workbench.html";
+  assert.ok(app.page.test(workbench + "?v=1"));
+  for (const url of [
+    prefix + "sharedProcess/sharedProcess.html",
+    workbench + ".bak",
+    "vscode-webview://example/index.html",
+    "https://example/?" + workbench,
+  ])
+    assert.equal(app.page.test(url), false);
+  const id = "vscode-0123456789abcdef";
+  const hosts = [
+    {
+      id: "mac",
+      label: "Mac",
+      apps: [
+        {
+          ...app,
+          windows: async () => [{ id, label: "VS Code · demo", url: "secret" }],
+        },
+      ],
+      resolve: async (app, id) => id,
+    },
+  ];
+  const [host] = await catalog(hosts);
+  assert.equal(host.apps[0].url, undefined);
+  assert.equal(host.apps[0].id, id);
+  for (const invalid of ["vscode", "vscode-123", "vscode-ABCD0123456789AB"])
+    assert.equal(route("/mirror/mac/" + invalid + "/dom", hosts), undefined);
+  for (const channel of app.channels)
+    assert.equal(
+      await route("/mirror/mac/" + id + "/" + channel, hosts).open(),
+      id,
+    );
 });

@@ -2,6 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
+import { applications } from "../../public/apps.js";
 import { appStatus, activate } from "../desktop/launch.js";
 import { validAction, confirmedAction } from "../shared/management.js";
 
@@ -14,7 +15,7 @@ export function selection(profile, directory = join(homedir(), ".kitedock")) {
   try {
     const saved = JSON.parse(readFileSync(file, "utf8"));
     if (saved.id === id && saved.server === server && Array.isArray(saved.apps))
-      enabled = new Set(saved.apps);
+      enabled = new Set(saved.apps.filter((app) => applications.has(app)));
   } catch {
     /* First use or corrupt state: share nothing. */
   }
@@ -38,7 +39,6 @@ export function selection(profile, directory = join(homedir(), ".kitedock")) {
 export function manager({
   profile,
   version,
-  resolve,
   update,
   restart,
   inspect = appStatus,
@@ -52,9 +52,7 @@ export function manager({
     enabled: grants.has,
     async status(app) {
       const enabled = grants.has(app.id);
-      const state = await inspect(app, enabled, { resolve }).catch(
-        () => "unknown",
-      );
+      const state = await inspect(app).catch(() => "unknown");
       return {
         id: app.id,
         state,

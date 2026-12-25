@@ -1,11 +1,12 @@
 import { appNote, controls } from "./controls.js";
-import { applications } from "./apps.js";
+import { appId, isCodeWindow } from "./apps.js";
 import { hideDevice } from "./workspace.js";
 import { setupGuide } from "./setup.js";
 
 const $ = (s) => document.querySelector(s);
 export function symbol(id) {
-  if (["codex", "dsh", "opencode"].includes(id)) {
+  id = appId(id);
+  if (["codex", "dsh"].includes(id)) {
     const icon = document.createElement("i");
     icon.className = "symbol " + id;
     icon.setAttribute("aria-hidden", "true");
@@ -20,7 +21,8 @@ export function symbol(id) {
   const glyphs = {
     close: "M6 6l12 12M18 6 6 18",
     device: "M5 4h14a2 2 0 012 2v10H3V6a2 2 0 012-2ZM2 19h20",
-    antigravity: "M3 17c6 0 5-12 9-12s3 12 9 12M9 17h6",
+    vscode:
+      "M22 3.5 17 1 8 10 3 6 1 8l4.5 4L1 16l2 2 5-4 9 9 5-2.5ZM17 7v10l-6-5Z",
   };
   path.setAttribute("d", glyphs[id] || glyphs.device);
   svg.append(path);
@@ -112,7 +114,7 @@ export function picker({
   });
   function showGuide(step) {
     guiding = true;
-    guide.open(step, draft.app);
+    guide.open(step);
     render();
     instructions.querySelector(".guide-tabs [aria-pressed=true]").focus();
   }
@@ -124,7 +126,12 @@ export function picker({
   function selectApp(preferred) {
     const apps = device()?.apps || [];
     const wanted = preferred || saved("mirror.app." + draft.host, "");
+    if (isCodeWindow(wanted) && !apps.some((a) => a.id === wanted)) {
+      draft.app = apps.find((a) => a.id === "vscode")?.id;
+      return;
+    }
     draft.app = (
+      (wanted === "vscode" && apps.find((a) => isCodeWindow(a.id))) ||
       apps.find((a) => a.id === wanted && (a.online || explicit)) ||
       apps.find((a) => a.online) ||
       apps[0]
@@ -182,7 +189,7 @@ export function picker({
         note: h.offline
           ? "离线"
           : h.apps.length
-            ? h.apps.filter((a) => a.online).length + " 个应用可用"
+            ? h.apps.filter((a) => a.online).length + " 个窗口可用"
             : "正在同步应用",
       })),
       guiding ? null : draft.host,
@@ -255,13 +262,9 @@ export function picker({
         : !app.online && app.state
           ? "选择上方操作，投屏就绪后即可连接。"
           : !app.online
-            ? applications.get(app.id)?.native
-              ? "请在当前 Mac 桌面保留一个可见的 " +
-                app.label +
-                " 主窗口，并检查终端的屏幕录制和辅助功能权限。"
-              : relay
-                ? "请在被控 Mac 上运行 kitedock status 查看端口和窗口状态。需要重启应用时，先保存工作，再重新运行共享命令。"
-                : "请确认 " + app.label + " 已开启本地调试并打开主窗口。"
+            ? relay
+              ? "请在被控 Mac 上运行 kitedock status 检查后台服务和窗口状态。若仍用旧版前台共享，请先结束共享，再运行 kitedock service start。"
+              : "请确认 " + app.label + " 已开启本地调试并打开主窗口。"
             : takeover
               ? "接管后，另一页面会断开。"
               : same
@@ -404,7 +407,9 @@ export function picker({
     current = active;
     explicit = !!preferred;
     if (!preferred && !current) {
-      const match = /^#device=(kd_[a-f0-9]{32})\/([a-z]+)$/.exec(location.hash);
+      const match = /^#device=(kd_[a-f0-9]{32})\/([a-z0-9-]+)$/.exec(
+        location.hash,
+      );
       if (match) {
         preferred = {
           host: match[1],
@@ -422,9 +427,7 @@ export function picker({
           mode: saved("mirror.mode", "dom") === "frames" ? "frames" : "dom",
         };
 
-    preferredMode = applications.get(preferred?.app)?.native
-      ? saved("mirror.mode", "dom")
-      : draft.mode;
+    preferredMode = draft.mode;
     $("#cancel").hidden = !current;
     notice(message);
     error = "";

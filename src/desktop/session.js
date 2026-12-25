@@ -1,5 +1,4 @@
 import { clipboardPreview } from "./clipboard.js";
-import { nativeSession } from "./native.js";
 import { frameQueue } from "./frames.js";
 import { WebSocket } from "ws";
 import { input } from "./bridge.js";
@@ -34,15 +33,6 @@ export async function connect(
   pending.delete(key);
   sessions.get(key)?.close(4001, "Replaced");
   sessions.set(key, client);
-  if (url?.native) {
-    if (dom) return client.close(4010, "Native windows require frames");
-    return nativeSession(
-      client,
-      url,
-      modern,
-      () => sessions.get(key) === client,
-    );
-  }
   const preview = clipboardPreview(
     client,
     () => modern && !paused && sessions.get(key) === client,

@@ -8,6 +8,15 @@ function editorAt(el) {
     el.closest('[inert], [aria-disabled="true"], [aria-readonly="true"]')
   )
     return null;
+  // Monaco and xterm render text separately from their keyboard target.
+  if (el.matches(".native-edit-context")) return el;
+  if (el.closest(".view-lines,.view-overlays,.xterm-screen")) {
+    const widget = el.closest(".monaco-editor,.xterm");
+    const input = widget?.querySelector(
+      ".native-edit-context, textarea.inputarea, textarea.xterm-helper-textarea",
+    );
+    if (input && input !== el) return editorAt(input);
+  }
   if (el.matches("input, textarea")) {
     if (el.readOnly || el.matches(":disabled")) return null;
     return /^(textarea|text|search|email|tel|url|number|password)$/.test(

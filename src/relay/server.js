@@ -1,4 +1,4 @@
-import { readStatus, dispatch } from "./management.js";
+import { readStatus, readWindows, dispatch } from "./management.js";
 import { readLabel } from "../shared/label.js";
 import { invitations } from "./invite.js";
 import { pairing } from "./pairing.js";
@@ -15,7 +15,7 @@ import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { settings, auth, digest, random } from "./auth.js";
 
-import { applications } from "../../public/apps.js";
+import { applications, appId, castApps } from "../../public/apps.js";
 const files = assets({ relay: true });
 function device(req, config, paired) {
   if (req.headers.origin !== undefined) return;
@@ -132,7 +132,7 @@ export function relay(env = process.env, identify, provider) {
         .map(({ id, apps }) => ({
           id,
           label: paired.get(id)?.label ?? id,
-          apps,
+          apps: castApps(apps),
         }));
       if (req.url === "/api/devices?offline=1") {
         for (const d of list)
@@ -277,6 +277,11 @@ export function relay(env = process.env, identify, provider) {
     maxPayload: 131072,
     perMessageDeflate: false,
   });
+  // Let new agents omit multi-window apps on older relays, which reject
+  // an unknown app by closing the entire device connection.
+  web.on("headers", (headers, req) => {
+    if (req.url === "/agent") headers.push("X-KiteDock-Windows: 1");
+  });
   const pipe = new WebSocketServer({
     noServer: true,
     maxPayload: 16 * 1024 * 1024,
@@ -294,7 +299,7 @@ export function relay(env = process.env, identify, provider) {
     const agent = { ws, id, apps: [] };
     agents.set(id, agent);
     ws.on("message", (raw, binary) => {
-      if (binary || raw.length > 1024) return ws.close(1008);
+      if (binary || raw.length > 16384) return ws.close(1008);
       try {
         const info = JSON.parse(raw);
         if (!Array.isArray(info) && typeof info?.request === "string") {
@@ -302,14 +307,23 @@ export function relay(env = process.env, identify, provider) {
             agent.pending.reply(info.result);
           return;
         }
-        if (!Array.isArray(info) || info.length > applications.size)
+        // Older agents still report retired native apps. Drop those rows
+        // before validating the CDP catalog so a rolling upgrade stays online.
+        if (!Array.isArray(info) || info.length > applications.size + 2)
           throw Error();
         const apps = new Map();
         for (const row of info) {
+          if (row?.id === "antigravity" || row?.id === "opencode") continue;
           const { id, online } = row;
-          if (!applications.has(id) || typeof online !== "boolean")
+          if (
+            !applications.has(id) ||
+            apps.has(id) ||
+            typeof online !== "boolean"
+          )
             throw Error();
           apps.set(id, {
+            windows:
+              id === "vscode" && online ? readWindows(row.windows) : undefined,
             id,
             label: applications.get(id).label,
             online,
@@ -320,8 +334,9 @@ export function relay(env = process.env, identify, provider) {
         agent.apps = [...apps.values()];
         for (const app of agent.apps) {
           if (app.state && !app.enabled) {
-            const active = current.get(id + "/" + app.id);
-            if (active?.agent === agent) finish(active, 4014);
+            for (const active of current.values())
+              if (active.agent === agent && appId(active.app) === app.id)
+                finish(active, 4014);
           }
         }
       } catch {
@@ -352,7 +367,7 @@ export function relay(env = process.env, identify, provider) {
       return viewer.close(4001, "Already controlled");
     if (active) finish(active, 4001);
     const ticket = random(),
-      s = { key, ticket, session, agent, viewer, page };
+      s = { key, ticket, session, agent, viewer, page, app };
     streams.set(ticket, s);
     current.set(key, s);
     login.attach(session, viewer);
@@ -437,8 +452,9 @@ export function relay(env = process.env, identify, provider) {
     if (
       !agent ||
       agent.ws.readyState !== 1 ||
-      !agent.apps.some(
+      !castApps(agent.apps).some(
         (a) =>
+          a.id !== "vscode" &&
           a.id === match[2] &&
           (!a.state || a.online) &&
           a.channels.includes(match[3]),

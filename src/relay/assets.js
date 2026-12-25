@@ -24,8 +24,6 @@ const viewer = [
   "favicon.svg",
   "codex.png",
   "dsh.svg",
-  "opencode.svg",
-  "opencode-dark.svg",
 ];
 const management = ["login.html", "invite.html", "devices.html", "manage.js"];
 

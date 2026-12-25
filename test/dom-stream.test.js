@@ -536,3 +536,37 @@ test("DOM commands verify target before dispatch, reject repeats and do not race
   await edit(11, "insert", "a".repeat(32769));
   assert.equal(calls.length, 5);
 });
+
+test("Monaco EditContext tracks selection, rejects stale edits and verifies trusted text updates", (t) => {
+  const { cap, document } = observeFixture();
+  t.after(() => cap.close());
+  const field = focusedField(document, "div");
+  const widget = { querySelector: () => null };
+  field.matches = (s) => s.includes(".native-edit-context");
+  field.closest = (s) => (s === ".monaco-editor" ? widget : null);
+  const context = (field.editContext = Object.assign(new EventTarget(), {
+    text: "private",
+    selectionStart: 0,
+    selectionEnd: 3,
+  }));
+  const { editor } = cap.read();
+  assert.equal(editor.kind, "monaco");
+  assert.equal(editor.writable, true);
+  assert.equal(editor.selected, 3);
+  assert.doesNotMatch(JSON.stringify(editor), /private/);
+  context.selectionStart++;
+  context.selectionEnd++;
+  assert.equal(cap.beginEdit("insert", editor.revision, editor.id), null);
+  const next = cap.read(true).editor;
+  assert.ok(cap.beginEdit("insert", next.revision, next.id));
+  context.dispatchEvent(
+    Object.defineProperties(new Event("textupdate"), {
+      isTrusted: { value: true },
+      text: { value: "中文" },
+    }),
+  );
+  cap.finishEdit(1, "", "中文");
+  assert.equal(cap.read().editResult.status, "inserted");
+  field.closest = (s) => (s === ".monaco-editor" ? widget : field);
+  assert.equal(cap.read(true).editor.writable, false);
+});

@@ -8,8 +8,6 @@ export const states = new Set([
   "window",
   "multiple",
   "ready",
-  "running",
-  "permission",
   "unknown",
 ]);
 export const results = new Set([
@@ -18,7 +16,6 @@ export const results = new Set([
   "changed",
   "failed",
   "unavailable",
-  "permission",
   "restarting",
   "current",
   "updated",

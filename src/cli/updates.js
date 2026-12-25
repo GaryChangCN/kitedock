@@ -1,18 +1,9 @@
 import { execFileSync, execFile } from "node:child_process";
-import {
-  mkdir,
-  stat,
-  writeFile,
-  unlink,
-  realpath,
-  readFile,
-} from "node:fs/promises";
-import { homedir } from "node:os";
+import { realpath, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
-const day = 24 * 60 * 60 * 1000;
 const stable = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 
 function newer(latest, current) {
@@ -29,10 +20,10 @@ function newer(latest, current) {
 }
 
 const registry = "https://registry.npmjs.org";
-async function latestVersion(request, ms, signal) {
+async function latestVersion(request, ms) {
   const timeout = AbortSignal.timeout(ms);
   const response = await request(registry + "/kitedock/latest", {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal: timeout,
     redirect: "error",
   });
   if (!response.ok) throw Error("Registry unavailable");
@@ -42,7 +33,7 @@ async function latestVersion(request, ms, signal) {
   return version;
 }
 
-// An explicit update bypasses the daily reminder and never restarts a share.
+// An explicit CLI update never interrupts the running background service.
 export async function updateCLI(
   current,
   {
@@ -92,58 +83,8 @@ export async function updateCLI(
   log(
     "已全局安装 KiteDock " +
       version +
-      "。运行 kitedock --version 核对版本。正在运行的共享需重新启动才会使用新版。",
+      "。运行 kitedock --version 核对版本。运行 kitedock service restart 让后台服务使用新版，投屏会短暂断开。",
   );
-}
-
-// The timestamp also rate-limits failures. Never send device or relay metadata.
-export async function checkUpdate(
-  current,
-  {
-    directory = join(homedir(), ".kitedock"),
-    request = fetch,
-    notify = console.error,
-    signal,
-  } = {},
-) {
-  const marker = join(directory, "last-update-check");
-  try {
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    try {
-      // Filesystem timestamps can be a fraction of a millisecond ahead
-      // of Date.now(). Allow minor clock skew without a second request.
-      const age = Date.now() - (await stat(marker)).mtimeMs;
-      if (age > -60000 && age < day) return;
-      await unlink(marker);
-    } catch (error) {
-      if (error.code !== "ENOENT") return;
-    }
-    await writeFile(marker, "", { flag: "wx", mode: 0o600 });
-    const version = await latestVersion(request, 3500, signal);
-    if (!signal?.aborted && newer(version, current))
-      notify(
-        "KiteDock 有新版本 " +
-          current +
-          " → " +
-          version +
-          "。运行 kitedock update 更新，然后重新启动共享。",
-      );
-  } catch {
-    // Offline, read-only home, another client checking, or invalid metadata.
-  }
-}
-
-export function watchUpdates(current) {
-  if (!process.stderr.isTTY || process.env.CI || process.env.NO_UPDATE_NOTIFIER)
-    return () => {};
-  const controller = new AbortController();
-  const check = () => checkUpdate(current, { signal: controller.signal });
-  check();
-  const timer = setInterval(check, day).unref();
-  return () => {
-    clearInterval(timer);
-    controller.abort();
-  };
 }
 
 // Web updates are limited to the running global npm installation. Never

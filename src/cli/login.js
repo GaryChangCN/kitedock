@@ -197,7 +197,7 @@ export async function login(v, ask) {
         " → " +
         server +
         " after sign-in?\n" +
-        "Stop any active sharing first (kitedock control stop). The old device will not be revoked. [y/N] ",
+        "Switching servers will disconnect active casts. The old device will not be revoked. [y/N] ",
     );
     if (!/^(y|yes)$/i.test(answer))
       return fail("Switch cancelled. Pairing unchanged.");

@@ -1,4 +1,5 @@
 import { WebSocket } from "ws";
+import { appId } from "../../public/apps.js";
 import { connect } from "../desktop/session.js";
 
 export function start({
@@ -37,18 +38,18 @@ export function start({
   const pipes = new Set();
   function register() {
     const ws = (agent = dial("/agent"));
-    // Probe independently. A first Swift build or a sleeping desktop must
-    // not hold back ready applications or repeatedly mark them offline.
+    let supportsWindows = false;
+    const supported = (app) => !app.windows || supportsWindows;
+    ws.once("upgrade", (response) => {
+      supportsWindows = response.headers["x-kitedock-windows"] === "1";
+    });
+    // A slow debugger must not hold back other applications.
     const availability = apps.map(({ id }) => ({
       id,
       online: false,
-      ...(manager
-        ? {
-            state: "checking",
-            enabled: manager.enabled(id),
-            version: manager.version,
-          }
-        : {}),
+      state: "checking",
+      enabled: manager.enabled(id),
+      version: manager.version,
     }));
     const timers = new Map(),
       generations = apps.map(() => 0);
@@ -57,20 +58,31 @@ export function start({
     function publish() {
       report = undefined;
       if (!stopped && ws.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify(availability));
+        ws.send(
+          JSON.stringify(availability.filter((_, i) => supported(apps[i]))),
+        );
     }
     async function update(app, index) {
+      if (!supported(app)) return;
       const revision = ++generations[index];
       clearTimeout(timers.get(index));
-      let row = { id: app.id, online: false };
+      let row;
       try {
-        if (manager) row = await manager.status(app);
-        else {
-          await resolve(app);
-          row.online = true;
+        row = await manager.status(app);
+        if (app.windows && row.online) {
+          const windows = await app.windows(app).catch(() => []);
+          row.online = windows.length > 0;
+          if (row.online) row.windows = windows;
+          else row.state = "window";
         }
       } catch {
-        /* Continue probing other applications independently. */
+        row = {
+          id: app.id,
+          online: false,
+          state: "unknown",
+          enabled: manager.enabled(app.id),
+          version: manager.version,
+        };
       }
       if (
         stopped ||
@@ -90,11 +102,7 @@ export function start({
     async function command(m, app) {
       const active = () =>
         !stopped && agent === ws && ws.readyState === WebSocket.OPEN;
-      if (
-        !manager ||
-        typeof m.request !== "string" ||
-        !/^[\w-]{43}$/.test(m.request)
-      )
+      if (typeof m.request !== "string" || !/^[\w-]{43}$/.test(m.request))
         return;
       const reply = (result) => {
         if (!active()) return;
@@ -123,10 +131,7 @@ export function start({
             m.action !== "stop" &&
             !availability[index].online
           )
-            result =
-              availability[index].state === "permission"
-                ? "permission"
-                : "failed";
+            result = "failed";
           clearTimeout(report);
           publish();
         }
@@ -137,13 +142,11 @@ export function start({
     }
     ws.once("open", () => {
       failures = 0;
-      if (manager) log("Connected. Manage apps in the web dashboard.");
-      else
+      if (!apps.every(supported))
         log(
-          "Connected. Sharing " +
-            apps.map((a) => a.label).join(", ") +
-            ". Press Ctrl+C to stop.",
+          "VS Code requires a relay with multi-window support. Update the relay first.",
         );
+      log("Connected. Manage apps in the web dashboard.");
       report = setTimeout(publish, 40);
       apps.forEach(update);
     });
@@ -155,13 +158,20 @@ export function start({
       } catch {
         return;
       }
-      const app = apps.find((a) => a.id === m?.app);
-      if (m?.type === "manage") return command(m, app);
+      if (m?.type === "manage")
+        return command(
+          m,
+          apps.find((a) => a.id === m.app && supported(a)),
+        );
+      const app = apps.find((a) => a.id === appId(m?.app));
       if (
         !app ||
-        (manager &&
-          (!manager.enabled(app.id) ||
-            !availability[apps.indexOf(app)].online)) ||
+        (app.windows &&
+          !availability[apps.indexOf(app)].windows?.some(
+            (w) => w.id === m.app,
+          )) ||
+        !manager.enabled(app.id) ||
+        !availability[apps.indexOf(app)].online ||
         !(app.channels ?? ["dom", "frames"]).includes(m.channel) ||
         !/^[\w-]{43}$/.test(m.ticket) ||
         pipes.size >= 8
@@ -175,13 +185,14 @@ export function start({
         log("Session closed: " + app.label);
       });
       stream.once("open", () => {
-        if (stopped || ws.readyState !== 1) return stream.close();
+        if (stopped || ws.readyState !== 1 || !manager.enabled(app.id))
+          return stream.close();
         log("Browser connected: " + app.label + " (" + m.channel + ")");
         connect(stream, {
-          key: id + "/" + app.id,
+          key: id + "/" + m.app,
           channel: m.channel,
           modern: m.modern === true,
-          open: () => resolve(app),
+          open: () => resolve(app, m.app),
         });
       });
     });

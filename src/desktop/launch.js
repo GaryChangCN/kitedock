@@ -12,8 +12,7 @@ ObjC.import("AppKit");
 function run(args) {
   const ws = $.NSWorkspace.sharedWorkspace;
   let id = "com.openai.codex";
-  if (args[0] === "opencode") id = "ai.opencode.desktop";
-  if (args[0] === "antigravity") id = "com.google.antigravity";
+  if (args[0] === "vscode") id = "com.microsoft.VSCode";
   let path;
   if (args[0] === "dsh") {
     path = ws.fullPathForApplication("DeepSeek Harness").js;
@@ -36,7 +35,7 @@ function run(args) {
 async function inspect(app, quitPid) {
   if (
     process.platform !== "darwin" ||
-    !["codex", "dsh", "opencode", "antigravity"].includes(app.id)
+    !["codex", "dsh", "vscode"].includes(app.id)
   )
     throw Error("Automatic launch requires macOS.");
   const args = ["-l", "JavaScript", "-e", application, app.id];
@@ -60,19 +59,15 @@ async function quit(app, pid) {
   throw Error("Quit timed out");
 }
 
-async function launch(path, native = false) {
+async function launch(path) {
   await run(
     "/usr/bin/open",
     [
       "-a",
       path,
-      ...(native
-        ? []
-        : [
-            "--args",
-            "--remote-debugging-address=127.0.0.1",
-            "--remote-debugging-port=0",
-          ]),
+      "--args",
+      "--remote-debugging-address=127.0.0.1",
+      "--remote-debugging-port=0",
     ],
     { timeout: 10000 },
   );
@@ -89,87 +84,22 @@ export async function localStatus(app) {
     if (state.multiple) return "multiple instances running";
     if (!state.path) return "not installed";
     return state.pid
-      ? `running (debugger unavailable, kitedock control ${app.id} will restart it)`
-      : `not running (kitedock control ${app.id} will launch it)`;
+      ? "running (debugging off, save work before restarting from My devices)"
+      : "not running (start from My devices)";
   } catch {
     return "debugger unavailable (cannot check macOS app)";
   }
 }
 
-// Foreground CLI commands explicitly opt into restarting without a browser prompt.
-export async function prepareApp(
-  app,
-  {
-    probe = debuggerStatus,
-    lookup = inspect,
-    stop = quit,
-    open = launch,
-    log = console.log,
-    timeout = 20000,
-  } = {},
-) {
-  let debug = await probe(app);
-  if (debug?.url) return debug.host;
-  const state = await lookup(app).catch(() => {
-    throw Error("Cannot inspect application. Check the macOS installation.");
-  });
-  if (state.multiple) throw Error("Keep only one instance running and retry.");
-  if (!state.path)
-    throw Error("Application not found. Install the desktop app first.");
-  if (state.pid && !debug) {
-    // Allow a just-started process to publish its DevToolsActivePort file.
-    await sleep(500);
-    debug = await probe(app);
-    if (debug?.url) return debug.host;
-    if (!debug) {
-      log(app.label + " is running without a debugger. Restarting…");
-      await stop(app, state.pid).catch(() => {
-        throw Error(
-          "Could not quit normally. Check for save prompts and retry.",
-        );
-      });
-    }
-  }
-  log(
-    debug
-      ? "Opening " + app.label + " window…"
-      : "Starting " + app.label + " with local debugging…",
-  );
-  await open(state.path).catch(() => {
-    throw Error(
-      "Could not open the desktop app. Check the macOS installation.",
-    );
-  });
-  const deadline = Date.now() + timeout;
-  do {
-    debug = await probe(app);
-    if (debug?.url) return debug.host;
-    await sleep(250);
-  } while (Date.now() < deadline);
-  throw Error(
-    debug
-      ? "Debugger active at " + debug.host + ". Open the main window and retry."
-      : "Local debugger did not start. Check the app and run kitedock status.",
-  );
-}
-
-// Polling never launches applications or requests capture permissions.
+// Polling never launches or restarts an application.
 export async function appStatus(
   app,
-  enabled,
-  { lookup = inspect, probe = debuggerStatus, resolve } = {},
+  { lookup = inspect, probe = debuggerStatus } = {},
 ) {
   const state = await lookup(app);
   if (state.multiple) return "multiple";
   if (!state.path) return "missing";
   if (!state.pid) return "stopped";
-  if (app.native) {
-    if (!enabled) return "running";
-    return resolve(app).then(
-      () => "ready",
-      () => "permission",
-    );
-  }
   const debug = await probe(app);
   return !debug ? "debugOff" : debug.url ? "ready" : "window";
 }
@@ -193,18 +123,16 @@ export async function activate(
   if (state.pid && action === "restart") {
     await stop(app, state.pid);
   } else if (state.pid) {
-    if (app.native) return "ok";
     const debug = await probe(app);
     if (!debug) return "changed";
     if (debug.url) return "ok";
   }
   if (!active()) return "unavailable";
-  await open(state.path, !!app.native);
+  await open(state.path);
   const end = Date.now() + timeout;
   do {
     if (!active()) return "unavailable";
-    if (app.native ? (await lookup(app)).pid : (await probe(app))?.url)
-      return "ok";
+    if ((await probe(app))?.url) return "ok";
     await sleep(300);
   } while (Date.now() < end);
   return "failed";

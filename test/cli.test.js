@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -124,64 +123,38 @@ test("switching servers needs confirmation and a successful new login", (t) => {
     assert.equal(statSync(file).mode & 0o077, 0);
 });
 
-async function startClients(t, apps) {
-  const { run, home, file, dir } = fixture(t);
-  const before = readFileSync(file, "utf8");
-  // Native shares only inspect apps once connected; no service listens here.
-  writeFileSync(file, before.replace("old.example.org", "127.0.0.1:1"));
+test("removed foreground commands and options fail without touching pairing or starting apps", (t) => {
+  const { run, file, requests, dir } = fixture(t);
   const saved = readFileSync(file, "utf8");
-  const exits = [];
-  for (const app of apps) {
-    const child = spawn(process.execPath, ["cli.js"].concat(app), {
-      env: {
-        ...process.env,
-        HOME: home,
-        USERPROFILE: home,
-        NO_UPDATE_NOTIFIER: "1",
-      },
-    });
-    t.after(() => {
-      if (child.exitCode === null) child.kill();
-    });
-    exits.push(once(child, "exit", { signal: AbortSignal.timeout(10000) }));
-    child.stdout.setEncoding("utf8");
-    let log = "";
-    for await (const data of child.stdout.iterator({
-      destroyOnReturn: false,
-    })) {
-      log += data;
-      if (log.includes("Retrying")) break;
-    }
-    assert.match(log, /Retrying/);
+  for (const args of [
+    ["control"],
+    ["control", "--help"],
+    ["control", "status"],
+    ["control", "stop"],
+    ["control", "codex"],
+    ["control", "dsh", "vscode"],
+    ["control", "opencode"],
+    ["codex"],
+    ["dsh"],
+    ["vscode"],
+    ["opencode"],
+    ["all"],
+    ["stop"],
+    ["start"],
+    ["start", "--apps", "dsh"],
+    ["--apps", "codex"],
+    ["--key-file", "fake", "--generate-key", "--device", "local"],
+  ]) {
+    const result = run("offline", "cli.js", ...args);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.doesNotMatch(result.stdout, /kitedock control|Starting |Sharing /);
   }
-  return { run, file, saved, dir, exits };
-}
-test("stop ends multiple retrying clients without removing pairing or launching apps", async (t) => {
-  const { run, file, saved, dir, exits } = await startClients(t, [
-    "opencode",
-    "antigravity",
-  ]);
-  const result = run("offline", "cli.js", "stop");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Stopped sharing/);
-  assert.deepEqual(await Promise.all(exits), [
-    [0, null],
-    [0, null],
-  ]);
+  assert.equal(existsSync(requests), false);
   assert.equal(readFileSync(file, "utf8"), saved);
   assert.deepEqual(readdirSync(dir), ["device.json"]);
-  assert.match(run("offline", "cli.js", "stop").stdout, /No active/);
 });
 
-test("local logout ends the old share even while reconnecting", async (t) => {
-  const { run, file, dir, exits } = await startClients(t, ["opencode"]);
-  assert.equal(run("offline", "cli.js", "logout", "--local").status, 0);
-  assert.deepEqual(await Promise.all(exits), [[0, null]]);
-  assert.equal(existsSync(file), false);
-  assert.deepEqual(readdirSync(dir), []);
-});
-
-test("device commands manage pairing independently of control commands", (t) => {
+test("device commands manage pairing and reject invalid arguments", (t) => {
   const { run, file, requests } = fixture(t);
   const invoke = (...args) => run("offline", "cli.js", ...args);
   const status = invoke("device", "status");
@@ -190,6 +163,10 @@ test("device commands manage pairing independently of control commands", (t) => 
   for (const args of [
     ["device", "stop"],
     ["control", "logout"],
+    ["antigravity"],
+    ["control", "antigravity"],
+    ["control", "opencode", "antigravity"],
+    ["start", "--apps", "antigravity"],
     ["control", "dsh", "bogus"],
     ["control", "codex", "--apps", "dsh"],
     ["update", "--local"],
@@ -208,16 +185,6 @@ test("device commands manage pairing independently of control commands", (t) => 
   );
 });
 
-test("control accepts several apps and stops the share without unpairing", async (t) => {
-  const { run, file, saved, exits } = await startClients(t, [
-    ["control", "opencode", "antigravity"],
-  ]);
-  const stopped = run("offline", "cli.js", "control", "stop");
-  assert.equal(stopped.status, 0, stopped.stderr);
-  assert.deepEqual(await Promise.all(exits), [[0, null]]);
-  assert.equal(readFileSync(file, "utf8"), saved);
-});
-
 test("LAN relay help and invalid network options never touch an existing pairing", (t) => {
   const { run, file } = fixture(t);
   const saved = readFileSync(file, "utf8");
@@ -233,4 +200,35 @@ test("LAN relay help and invalid network options never touch an existing pairing
   ])
     assert.equal(invoke(...args).status, 1);
   assert.equal(readFileSync(file, "utf8"), saved);
+});
+
+test("main help directs paired users to the dashboard and omits removed commands", (t) => {
+  const { run } = fixture(t);
+  const help = run("offline", "cli.js", "--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /My devices/);
+  assert.doesNotMatch(
+    help.stdout,
+    /kitedock control|opencode|antigravity|--apps/i,
+  );
+});
+
+test("paired interactive CLI gives the device dashboard without starting a foreground share", (t) => {
+  const { run, requests, dir } = fixture(t);
+  const result = run(
+    "offline",
+    "--input-type=module",
+    "-e",
+    `
+    Object.defineProperty(process.stdin, "isTTY", {value:true});
+    Object.defineProperty(process.stdout, "isTTY", {value:true});
+    await import("./cli.js");
+  `,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /https:\/\/old\.example\.org\/devices\.html/);
+  assert.match(result.stdout, /kitedock service start/);
+  assert.doesNotMatch(result.stdout, /Select|Share |Retrying/);
+  assert.equal(existsSync(requests), false);
+  assert.deepEqual(readdirSync(dir), ["device.json"]);
 });

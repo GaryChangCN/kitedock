@@ -100,9 +100,9 @@ li p { margin-top: 8px }
 .terminal { color: #fff; background: #101e3a; padding: 0 28px 28px; box-shadow: 0 20px 50px -15px #25407144; border-radius: 20px; min-width: 0 }
 .term-head { position: relative; justify-content: center; height: 54px; border-bottom: 1px solid #ffffff1c; color: #becde6; font-size: 13px }
 .term-head .lights { position: absolute; left: 0; margin: 0 }
-.choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 18px 0 12px }
+.choices { display: grid; grid-template-columns: 1fr 1.8fr 1fr; gap: 6px; margin: 18px 0 12px }
 .terminal .requirements { font-size: 13px; line-height: 1.65; margin: 0 0 21px; color: #c6d6f1 }
-.choices button { font-size: 14px; color: #c6d6f1; padding: 8px 14px; border-radius: 9px }
+.choices button { font-size: 14px; color: #c6d6f1; padding: 8px 4px; border-radius: 9px }
 .choices button:hover { background: #213150 }
 .choices [aria-pressed=true] { background: #305fda; color: white }
 .cmd { position: relative; padding-right: 36px }

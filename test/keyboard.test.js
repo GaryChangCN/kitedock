@@ -241,3 +241,12 @@ test("toolbar and keyboard use named operations only after confirmed focus", () 
   assert.deepEqual(ops, ["paste"]);
   assert.deepEqual(sent, []);
 });
+
+test("terminal selection belongs to xterm and never enables cut or undo on its input helper", () => {
+  const terminal = { kind: "terminal", selected: 0, writable: true };
+  for (const op of ["copy", "insert", "paste", "selectAll"])
+    assert.equal(allowedEdit(terminal, op), true);
+  for (const op of ["cut", "undo", "redo"])
+    assert.equal(allowedEdit(terminal, op), false);
+  assert.equal(allowedEdit({ ...terminal, protected: true }, "copy"), false);
+});

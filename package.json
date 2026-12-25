@@ -1,6 +1,6 @@
 {
   "name": "kitedock",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -18,7 +18,7 @@
     "jose": "6.3.1",
     "ws": "^8.23.3"
   },
-  "description": "Cast Codex, DeepSeek Harness, OpenCode and Antigravity windows from your Mac to a browser through a self-hosted relay.",
+  "description": "Cast Codex, DeepSeek Harness and VS Code windows from your Mac to a browser through a self-hosted relay.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GaryChangCN/kitedock.git"
@@ -29,7 +29,6 @@
   "files": [
     "cli.js",
     "src/*/*.js",
-    "src/desktop/NativeWindow.swift",
     "public/*.js",
     "public/*.html",
     "public/*.svg",

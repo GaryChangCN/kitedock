@@ -1,8 +1,8 @@
 import { hostname } from "node:os";
 import { target } from "./bridge.js";
 
-import { applications } from "../../public/apps.js";
-import { nativeTarget } from "./native.js";
+import { codeTarget, codeWindows, workbench } from "./vscode.js";
+import { applications, appId, castApps } from "../../public/apps.js";
 
 // Hosts own their app lists. Only server-registered routes can be opened.
 export const devices = [
@@ -22,10 +22,15 @@ export const devices = [
         profiles: ["Codex", "ChatGPT", "Codex/web/Codex"],
         page: /^app:\/\/-\/(?:index\.html)?(?:[?#]|$)/,
       },
-      ...[...applications].filter(([, app]) => app.native)
-        .map(([id, app]) => ({ id, ...app })),
+      {
+        id: "vscode",
+        ...applications.get("vscode"),
+        profiles: ["Code"],
+        page: workbench,
+        windows: codeWindows,
+      },
     ],
-    resolve: (app) => app.native ? nativeTarget(app) : target(app),
+    resolve: (app, id) => (app.windows ? codeTarget(app, id) : target(app)),
   },
 ];
 export const channels = ["dom", "frames"];
@@ -33,12 +38,17 @@ export function route(path, hosts = devices) {
   const match = /^\/mirror\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(path);
   if (!match) return;
   const host = hosts.find((h) => h.id === match[1]);
-  const app = host?.apps.find((a) => a.id === match[2]);
-  if (!app || !(app.channels ?? channels).includes(match[3])) return;
+  const app = host?.apps.find((a) => a.id === appId(match[2]));
+  if (
+    !app ||
+    match[2] === "vscode" ||
+    !(app.channels ?? channels).includes(match[3])
+  )
+    return;
   return {
-    key: host.id + "/" + app.id,
+    key: host.id + "/" + match[2],
     channel: match[3],
-    open: () => host.resolve(app),
+    open: () => host.resolve(app, match[2]),
   };
 }
 export function catalog(hosts = devices) {
@@ -46,16 +56,24 @@ export function catalog(hosts = devices) {
     hosts.map(async (host) => ({
       id: host.id,
       label: host.label,
-      apps: await Promise.all(
-        host.apps.map(async (app) => ({
-          id: app.id,
-          label: app.label,
-          channels: app.channels ?? channels,
-          online: await host.resolve(app).then(
-            () => true,
-            () => false,
-          ),
-        })),
+      apps: castApps(
+        await Promise.all(
+          host.apps.map(async (app) => {
+            const windows = await app.windows?.(app).catch(() => []);
+            return {
+              id: app.id,
+              label: app.label,
+              channels: app.channels ?? channels,
+              windows,
+              online: windows
+                ? windows.length > 0
+                : await host.resolve(app).then(
+                    () => true,
+                    () => false,
+                  ),
+            };
+          }),
+        ),
       ),
     })),
   );

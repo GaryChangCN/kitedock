@@ -9,7 +9,7 @@ import { activate, appStatus } from "../src/desktop/launch.js";
 import { actions, describe } from "../public/controls.js";
 
 const app = { id: "codex", channels: ["dom", "frames"] };
-const native = { id: "opencode", native: true, channels: ["frames"] };
+const other = { id: "dsh", channels: ["dom", "frames"] };
 const profile = {
   id: "A",
   server: "https://relay.example",
@@ -64,7 +64,7 @@ test("login service targets the user GUI session, writes no credentials, and uni
   );
 });
 
-test("app probes distinguish debugging from a running process and do not probe unshared native windows", async () => {
+test("app probes distinguish debugging from a running process", async () => {
   const lookup = async () => ({ pid: 3, path: "demo" });
   for (const [debug, state] of [
     [null, "debugOff"],
@@ -72,7 +72,7 @@ test("app probes distinguish debugging from a running process and do not probe u
     [{ url: "x" }, "ready"],
   ])
     assert.equal(
-      await appStatus(app, true, { lookup, probe: async () => debug }),
+      await appStatus(app, { lookup, probe: async () => debug }),
       state,
     );
   for (const [record, state] of [
@@ -80,23 +80,7 @@ test("app probes distinguish debugging from a running process and do not probe u
     [{ path: "demo" }, "stopped"],
     [{ multiple: true }, "multiple"],
   ])
-    assert.equal(
-      await appStatus(app, true, { lookup: async () => record }),
-      state,
-    );
-  assert.equal(
-    await appStatus(native, false, { lookup, resolve: () => assert.fail() }),
-    "running",
-  );
-  assert.equal(
-    await appStatus(native, true, {
-      lookup,
-      resolve: async () => {
-        throw Error();
-      },
-    }),
-    "permission",
-  );
+    assert.equal(await appStatus(app, { lookup: async () => record }), state);
   const disabled = { ...app, state: "debugOff", enabled: true };
   assert.match(describe(disabled), /CDP.*重启.*保存/);
   assert.deepEqual(
@@ -147,13 +131,13 @@ test("sharing scopes survive restarts, isolate accounts, and reject unconfirmed 
   assert.equal(await run("start", false, app, () => false), "unavailable");
   assert.deepEqual(calls, []);
   assert.equal(await run("start"), "ok");
-  assert.equal(await run("start", false, native), "ok");
+  assert.equal(await run("start", false, other), "ok");
   assert.equal((await m.status(app)).online, true);
   assert.equal(selection(profile, home).has(app.id), true);
   assert.equal(selection({ ...profile, id: "B" }, home).has(app.id), false);
   assert.equal(await run("stop"), "ok");
   assert.equal((await m.status(app)).online, false);
-  assert.equal((await m.status(native)).online, true);
+  assert.equal((await m.status(other)).online, true);
   assert.equal(calls.length, 2);
   assert.equal(await run("update", false, { id: "service" }), "unavailable");
   assert.equal(await run("update", true, { id: "service" }), "current");

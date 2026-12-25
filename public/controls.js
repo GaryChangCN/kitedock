@@ -1,3 +1,4 @@
+import { appId } from "./apps.js";
 const names = {
   checking: "正在检查",
   missing: "未安装",
@@ -5,9 +6,7 @@ const names = {
   debugOff: "调试未开启",
   window: "等待主窗口",
   multiple: "多个实例",
-  running: "运行中",
   ready: "可投屏",
-  permission: "检查窗口和权限",
   unknown: "状态未知",
 };
 export function appNote(app) {
@@ -19,8 +18,6 @@ export function describe(app) {
   if (app.state === "multiple") return "请在 Mac 上只保留一个应用实例。";
   if (app.state === "unknown") return "无法读取应用状态，请检查 Mac 后刷新。";
   if (app.state === "checking") return "正在读取应用状态…";
-  if (app.channels.length === 1)
-    return "原生画面流 · 无需调试协议。请保留一个可见主窗口，并在 Mac 上授权屏幕录制和辅助功能。";
   switch (app.state) {
     case "debugOff":
       return "应用正在运行，本地调试协议（CDP）未开启。投屏需要重启应用，请先保存工作。";
@@ -35,13 +32,7 @@ export function describe(app) {
 
 export function actions(app) {
   const buttons = [];
-  const running = [
-    "window",
-    "running",
-    "ready",
-    "debugOff",
-    "permission",
-  ].includes(app.state);
+  const running = ["window", "ready", "debugOff"].includes(app.state);
   if (
     !app.online &&
     app.state !== "debugOff" &&
@@ -59,8 +50,7 @@ export function actions(app) {
 const messages = {
   busy: "这台 Mac 正在处理其他操作，请稍后重试。",
   changed: "应用状态已变化，未退出应用。请确认调试状态后重试。",
-  failed: "操作未完成，请检查 Mac 上的保存提示、应用窗口或系统权限。",
-  permission: "请检查屏幕录制、辅助功能权限和主窗口，授权后重试。",
+  failed: "操作未完成，请检查 Mac 上的保存提示、应用窗口或调试状态。",
   offline: "设备连接已断开，请在重连后检查状态。",
   unavailable: "操作不可用，请刷新并确认已启用新版后台服务。",
   timeout: "未及时收到结果，请刷新核对状态。",
@@ -79,11 +69,13 @@ function confirmation(app, action) {
     );
   if (action === "stop")
     return "断开 " + app.label + " 的所有投屏连接？应用会保持运行。";
+  if (app.id === "vscode" && action === "start")
+    return "启用后，这台 Mac 上当前和后续打开的 VS Code 工作台窗口都可投屏，选择器会显示项目名。";
   if (action !== "restart") return "";
   return (
     "将退出并重新打开 " +
     app.label +
-    (app.channels.length > 1 ? "，开启本地调试协议（CDP）" : "") +
+    "，开启本地调试协议（CDP）" +
     "，并开始投屏。当前任务可能中断，未保存的内容可能丢失。请先保存工作。"
   );
 }
@@ -123,12 +115,17 @@ export function controls(root, device, app, refresh) {
     if (device && !app) feedback.delete(device.id + "/service");
     return;
   }
+  if (app && appId(app.id) === "vscode")
+    app = { ...app, id: "vscode", label: "VS Code（所有窗口）" };
   const key = app?.id || "service";
   const messageKey = device.id + "/" + key;
   const desc = document.createElement("div"),
     group = document.createElement("div");
   desc.textContent = app
-    ? describe(app)
+    ? describe(app) +
+      (key === "vscode"
+        ? " 启停和重启影响所有 VS Code 窗口。终端、扩展显示异常时请切换画面流。"
+        : "")
     : "后台服务 · CLI " + device.apps.find((a) => a.version).version;
   root.classList.toggle("needs-debug", app?.state === "debugOff");
   group.className = "control-buttons";

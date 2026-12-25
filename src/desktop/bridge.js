@@ -4,9 +4,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export async function target(app) {
+  if (app.windows) throw Error("Select a window first");
   return Promise.any(
     app.profiles.map(async (profile) => {
-      const { url } = await discover(profile, app.page);
+      const {
+        urls: [url],
+      } = await discover(profile, app.page);
       if (!url) throw Error("No matching application page");
       return url;
     }),
@@ -21,10 +24,18 @@ export async function debuggerStatus(app) {
       discover(profile, app.page).catch(() => null),
     ),
   );
-  return results.find((result) => result?.url) ?? results.find(Boolean);
+  const debug =
+    results.find((result) => result?.urls.length) ?? results.find(Boolean);
+  if (debug) {
+    const {
+      host,
+      urls: [url],
+    } = debug;
+    return url ? { host, url } : { host };
+  }
 }
 
-async function discover(profile, pattern) {
+export async function discover(profile, pattern) {
   const file = join(
     homedir(),
     "Library/Application Support",
@@ -55,14 +66,13 @@ async function discover(profile, pattern) {
   ]);
   if (version.webSocketDebuggerUrl !== "ws://" + host + browserPath)
     throw Error("Stale port");
-  const page =
-    Array.isArray(pages) &&
-    pages.find(
+  const urls = (Array.isArray(pages) ? pages : [])
+    .filter(
       (p) =>
         p?.type === "page" && pattern.test(p.url) && /^[A-F\d]+$/i.test(p.id),
-    );
-  if (!page) return { host };
-  return { host, url: "ws://" + host + "/devtools/page/" + page.id };
+    )
+    .map((p) => "ws://" + host + "/devtools/page/" + p.id);
+  return { host, urls };
 }
 
 const str = (x, n = 64) => typeof x === "string" && x.length <= n;

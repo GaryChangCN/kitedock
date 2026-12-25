@@ -1,3 +1,4 @@
+import { isCodeWindow } from "../../public/apps.js";
 import { random } from "./auth.js";
 import {
   confirmedAction,
@@ -5,6 +6,27 @@ import {
   results,
   states,
 } from "../shared/management.js";
+
+// The relay needs only the opaque window key and a short project label.
+// Drop any extra fields, in particular debugger URLs and full titles.
+export function readWindows(windows) {
+  if (!Array.isArray(windows) || !windows.length || windows.length > 32)
+    throw Error("Invalid window list");
+  const seen = new Set();
+  return windows.map(({ id, label }) => {
+    if (
+      !isCodeWindow(id) ||
+      seen.has(id) ||
+      typeof label !== "string" ||
+      !label.startsWith("VS Code · ") ||
+      label.length > 64 ||
+      /[\/\\\p{C}]/u.test(label)
+    )
+      throw Error("Invalid window");
+    seen.add(id);
+    return { id, label };
+  });
+}
 
 export function readStatus(row) {
   const { state, enabled, version, online } = row;

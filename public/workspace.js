@@ -1,4 +1,4 @@
-import { applications } from "./apps.js";
+import { applications, appId, isCodeWindow } from "./apps.js";
 
 export const tabId = (tab) => tab.host + "/" + tab.app;
 
@@ -22,14 +22,22 @@ export function restoreTabs(raw, devices) {
   for (const entry of data) {
     const { host, app, mode } = entry ?? {};
     const device = devices.find((d) => d.id === host);
-    const spec = applications.get(app);
+    const spec = applications.get(appId(app));
+    const window = device?.apps?.find((a) => a.id === app);
+    if (
+      app === "vscode" ||
+      (isCodeWindow(app) &&
+        !window &&
+        device?.apps?.some((a) => isCodeWindow(a.id)))
+    )
+      continue;
     if (!device || !spec?.channels.includes(mode)) continue;
     const tab = {
       host,
       app,
       mode,
       deviceName: device.label,
-      appName: spec.label,
+      appName: window?.label ?? spec.label,
       streamName: mode === "dom" ? "DOM 流" : "画面流",
     };
     tabs.set(tabId(tab), tab);

@@ -46,7 +46,6 @@ export function runAgent(version) {
     manager: manager({
       profile,
       version,
-      resolve,
       update: () => updateService(version),
       restart: () => {
         // launchd restarts abnormal exits only. Revocation/logout exit cleanly.

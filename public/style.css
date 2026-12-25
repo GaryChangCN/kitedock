@@ -463,7 +463,6 @@ body:not(.folded) #expand {
 .guide-title,
 .guide-footer,
 .command,
-.scope,
 .guide-tabs {
   display: flex;
   align-items: center;
@@ -486,14 +485,12 @@ body:not(.folded) #expand {
 .command button {
   padding: 0 7px;
 }
-.guide-tabs,
-.scope {
+.guide-tabs {
   background: var(--soft);
   padding: 4px;
   border-radius: 12px;
 }
-.guide-tabs button,
-.scope button {
+.guide-tabs button {
   flex: 1;
   padding: 0 4px;
   gap: 5px;
@@ -548,14 +545,6 @@ body:not(.folded) #expand {
   overflow-wrap: anywhere;
   user-select: all;
 }
-.scope {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 8px;
-}
-.scope button:last-child {
-  grid-column: 1 / -1;
-}
 .guide-footer {
   margin-top: auto;
   padding-top: 16px;
@@ -567,13 +556,11 @@ body:not(.folded) #expand {
   min-height: 38px;
 }
 @media (max-width: 480px) {
-  .guide-tabs button,
-  .scope button {
+  .guide-tabs button {
     font-size: 12px;
     padding: 0 2px;
   }
-  .guide-tabs,
-  .scope {
+  .guide-tabs {
     gap: 2px;
   }
   .guide-tabs button::before {
@@ -699,6 +686,9 @@ body:not(.choosing):has(#toolbar) .brand strong {
   background: transparent;
 }
 .tab button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 .tab button span {
@@ -736,8 +726,13 @@ body:not(.choosing):has(#toolbar) .brand strong {
 .tab.loading {
   opacity: 0.55;
 }
-/* App artwork is served locally, including the two OpenCode theme variants. */
-.symbol:is(.codex, .dsh, .opencode, .antigravity) {
+/* App artwork is served locally. */
+.symbol.vscode {
+  fill: #1687d4;
+  fill-rule: evenodd;
+  stroke: none;
+}
+.symbol:is(.codex, .dsh, .vscode) {
   flex: none;
   width: 20px;
   height: 20px;
@@ -752,19 +747,6 @@ body:not(.choosing):has(#toolbar) .brand strong {
 }
 [data-theme="dark"] .symbol.dsh {
   background: #91acff;
-}
-.symbol.opencode {
-  background: url("/opencode.svg") center / 88% no-repeat;
-}
-[data-theme="dark"] .symbol.opencode {
-  background-image: url("/opencode-dark.svg");
-}
-.symbol.antigravity {
-  padding: 1px;
-  border-radius: 6px;
-  color: white;
-  stroke-width: 2.3;
-  background: linear-gradient(135deg, #138987, #436cdc 70%);
 }
 #add {
   width: 30px;
@@ -1111,6 +1093,11 @@ body:not(.live) #expand .rtt,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+#apps {
+  max-height: min(36vh, 360px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
 #hosts,
 #apps:has(> :only-child) {
   grid-template-columns: minmax(0, 1fr);
@@ -1175,10 +1162,6 @@ body:not(.live) #expand .rtt,
 #apps .symbol {
   width: 35px;
   height: 35px;
-}
-#apps .symbol.antigravity {
-  border-radius: 10px;
-  padding: 5px;
 }
 #channels svg {
   width: 23px;
@@ -1484,10 +1467,6 @@ button[type="submit"]:hover,
   #apps .symbol {
     width: 23px;
     height: 23px;
-  }
-  #apps .symbol.antigravity {
-    padding: 2px;
-    border-radius: 7px;
   }
   .footer {
     align-items: stretch;

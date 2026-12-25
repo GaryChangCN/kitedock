@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)　｜　[官网](https://kitedock.garychang.cn/) · [界面演示](https://kitedock.garychang.cn/#tour) · [更新日志](https://kitedock.garychang.cn/#changelog) · [npm](https://www.npmjs.com/package/kitedock) · [AGPL-3.0](LICENSE)
 
-**KiteDock 是一款自托管的 Coding Agent 投屏器。** 把 Mac 上的 Codex、DeepSeek Harness、OpenCode 和 Antigravity 窗口投到浏览器。你可以在手机或另一台电脑上查看进度、输入指令、确认改动。任务继续在原来的 Mac 上运行，无需在另一台设备上复制项目或安装依赖。
+**KiteDock 是一款自托管的 Coding Agent 投屏器。** 把 Mac 上的 Codex、DeepSeek Harness 和 VS Code 窗口投到浏览器。你可以在手机或另一台电脑上查看进度、输入指令、确认改动。任务继续在原来的 Mac 上运行，无需在另一台设备上复制项目或安装依赖。
 
 [![多应用无限画布，左侧 Codex 讨论天气卡片排版，右侧 DeepSeek Harness 展示温度换算代码，两个历史侧栏均已展开](docs/assets/canvas.png)](https://kitedock.garychang.cn/#tour)
 
@@ -42,7 +42,7 @@
 
    在自动打开的页面输入访问密码和终端显示的 8 位一次性码。看到 `Paired` 即完成，以后无需重复配对。
 
-3. **网页启动投屏**。配对后，macOS 会自动启动后台服务，可以关闭配对终端。在「我的设备」选中 Mac 和应用，点击「启动投屏」。如果运行中的 Codex 或 DeepSeek Harness 未开启调试，请先保存工作，再确认重启。
+3. **网页启动投屏**。配对后，macOS 会自动启动后台服务，可以关闭配对终端。在「我的设备」选中 Mac 和应用，点击「启动投屏」。如果运行中的 Codex、DeepSeek Harness 或 VS Code 未开启调试，请先保存工作，再确认重启。
 
 4. **在手机上查看**。打开同一个中继地址，输入访问密码，在「我的设备」中选择 Mac、应用和通道，点击「开始控制」。用「＋」添加第二个应用，再点「无限画布 → 多应用」即可并排查看。
 
@@ -59,17 +59,16 @@ kitedock device login mirror.example.org
 
 ## 应用与通道
 
-网页管理需要同时更新中继和 CLI。旧版已配对设备无需重新登录，先结束前台投屏，再运行一次 `kitedock service start`。如需改用以下前台命令，请先运行 `kitedock service stop`。
+网页管理需要同时更新中继和 CLI。旧版已配对设备无需重新登录，先结束前台投屏，再运行一次 `kitedock service start`。在「我的设备」里选择应用和通道。
 
-| Mac 应用 | 前台命令 | 可用通道 |
+| Mac 应用 | 采集方式 | 可用通道 |
 | --- | --- | --- |
-| Codex | `kitedock control codex` | DOM 流、画面流 |
-| DeepSeek Harness | `kitedock control dsh` | DOM 流、画面流 |
-| OpenCode 桌面版 | `kitedock control opencode` | 单窗口画面流 |
-| Antigravity 独立桌面版 | `kitedock control antigravity` | 单窗口画面流 |
+| Codex | CDP | DOM 流、画面流 |
+| DeepSeek Harness | CDP | DOM 流、画面流 |
+| VS Code 桌面版 | CDP | 按项目窗口选择 DOM 流或画面流 |
 
 - **DOM 流**适合读代码、看长对话和选择文字。遇到排版、图片或动画显示不完整时可切换到**画面流**。
-- OpenCode 和 Antigravity 需 macOS 14+、Xcode 命令行工具，以及屏幕录制和辅助功能权限（后台服务与终端可能需要分别授权）。每款应用保留一个可见主窗口。
+- VS Code 使用本机 CDP。启动投屏后，当前和新开的工作台窗口都可连接。用「＋」分别添加项目，再打开「无限画布 → 多应用」并排查看。重启 VS Code 会影响所有窗口。
 - [无限画布](guides/usage.md#多应用无限画布)可缩放、平移和混排两种通道。默认只有当前标签保持连接。多应用模式下，蓝框标记接收输入的窗口。
 - [输入与剪贴板](guides/usage.md#输入与远端剪贴板)支持拼音、草稿和远端复制粘贴。应用内的复制粘贴使用 Mac 剪贴板，预览内容需主动获取。
 
@@ -80,11 +79,10 @@ kitedock device login mirror.example.org
 | 管理后台服务 | `kitedock service start / status / restart / stop` |
 | 查看配对、应用端口和窗口 | `kitedock status` |
 | 修改设备名称 | `kitedock device rename "工作电脑"` |
-| 停止前台投屏并禁用后台服务，保留配对 | `kitedock control stop` |
 | 撤销设备并清除本机凭据 | `kitedock device logout` |
 | 检查或安装 npm 稳定版 | `kitedock update --check` / `kitedock update` |
 
-更多操作见[客户端管理](guides/usage.md#客户端管理)，包括离线退出、切换服务器和旧版命令。
+更多操作见[客户端管理](guides/usage.md#客户端管理)，包括离线退出、切换服务器和后台服务管理。
 
 ## 部署中继
 

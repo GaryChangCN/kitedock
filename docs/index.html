@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KiteDock 鸢坞 · Coding Agent 投屏器</title>
-  <meta name="description" content="把 Mac 上的 Codex、DeepSeek Harness、OpenCode 和 Antigravity 窗口投到浏览器。在一张画布上查看进度、输入指令、确认改动。中继可自行部署。">
+  <meta name="description" content="把 Mac 上的 Codex、DeepSeek Harness 和 VS Code 窗口投到浏览器。在一张画布上查看进度、输入指令、确认改动。中继可自行部署。">
   <meta name="theme-color" content="#e4f1ff">
   <link rel="canonical" href="https://kitedock.garychang.cn/">
   <link rel="alternate" hreflang="zh-CN" href="https://kitedock.garychang.cn/">
@@ -54,7 +54,7 @@
   <main>
     <section class="hero" aria-labelledby="headline">
       <h1 id="headline">Coding Agent <span>投屏器<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
-      <p><span>把 Mac 上的应用窗口投到浏览器，</span><span>随时查看进度、接着对话。</span><br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>OpenCode</b> · <b>Antigravity</b></p>
+      <p><span>把 Mac 上的应用窗口投到浏览器，</span><span>随时查看进度、接着对话。</span><br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>VS Code</b></p>
       <div class="actions">
         <a class="primary" href="#start">快速开始 <svg><use href="#arrow"/></svg></a>
         <button class="install copy" title="复制 Mac 客户端安装命令" aria-label="复制 Mac 客户端安装命令"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
@@ -117,7 +117,7 @@
         </ol>
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · 终端</div>
-          <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
+          <div class="choices" role="group" aria-label="选择要共享的应用"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="vscode">VS Code</button></div>
           <p class="requirements" aria-live="polite">在网页启动 Codex 投屏。运行中的应用若未开启本地调试，请先保存工作，再确认重启。</p>
           <div class="cmd"><span>安装客户端</span><code>npm i -g kitedock</code><button class="copy" aria-label="复制安装命令"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>首次配对</span><code>kitedock device login kite.example.org</code><button class="copy" aria-label="复制配对示例"><svg><use href="#copy"/></svg></button></div>
@@ -131,7 +131,13 @@
         <div class="eyebrow">CHANGELOG</div>
         <h2 id="changes-title">更新日志</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.17.0">v0.17.0</a><span>最新版</span><time datetime="2026-12-23">2026.12.23</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.18.0">v0.18.0</a><span>最新版</span><time datetime="2026-12-25">2026.12.25</time></div>
+          <h3>VS Code 多窗口投屏</h3>
+          <p>在「我的设备」按项目选择 VS Code 窗口。每个窗口可独立选择 DOM 流或画面流，支持在无限画布并排显示。重启 VS Code 前请保存所有项目。</p>
+          <p>本版只支持通过 CDP 投屏的 Codex、DeepSeek Harness 和 VS Code。已移除前台投屏命令。请先更新中继，再升级 CLI，在网页管理应用。</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.17.0">v0.17.0</a><time datetime="2026-12-23">2026.12.23</time></div>
           <h3>从网页管理 Mac 上的应用</h3>
           <p>配对后后台服务随 macOS 用户登录启动。网页可分别启停投屏、查看调试状态并确认重启。浏览器按设备和应用记住缩放比例，断开后 Mac 恢复原始布局。</p>
         </article>
@@ -150,13 +156,13 @@
           <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>查看多应用画布截图</a>
           <p><b>远端编辑</b>　DOM 流显示输入框和富文本编辑区的光标、选区。手机长按可选词，拖动可选取一段文字。控制栏支持全选、复制、剪切、粘贴、撤销和重做。</p>
           <p><b>剪贴板与草稿</b>　复制和粘贴默认使用被控 Mac 的剪贴板。点「查看最新文本」后，可选「复制到本机」或「插入草稿」。远端确认插入后才会清空未改动的草稿。</p>
-          <p><b>设备管理</b>　更新了 Codex、DeepSeek Harness 和 OpenCode 的图标。删除离线设备会保留配对，设备重新上线时自动显示。</p>
+          <p><b>设备管理</b>　更新了应用图标。删除离线设备会保留配对，设备重新上线时自动显示。</p>
           <p>请同步升级中继和 Mac 客户端，重启共享后刷新控制页。</p>
         </article>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>统一 CLI 命令，清理离线设备</h3>
-          <p>用 <code>kitedock control codex dsh</code> 共享多个应用，<code>kitedock device</code> 管理配对。旧命令继续可用。</p>
+          <p>这一版将多应用投屏和设备配对命令分组，方便分别管理。</p>
           <p>旧版请先用 npm 升级，此后可直接运行 <code>kitedock update</code>。从「我的设备」删除离线电脑会保留配对，重新上线时自动显示。</p>
         </article>
         <article>
@@ -180,7 +186,7 @@
         <article>
           <div class="version"><a href="https://www.npmjs.com/package/kitedock/v/0.10.1">v0.10.1</a><time datetime="2026-12-21">2026.12.21</time></div>
           <h3>停止共享，切换服务器</h3>
-          <p>在另一个终端运行 <code>kitedock stop</code> 即可停止本机共享。支持切换服务器，旧站点离线时也能清除本机配对。</p>
+          <p>新增从另一个终端停止本机共享的功能。支持切换服务器，旧站点离线时也能清除本机配对。</p>
         </article>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.10.0">v0.10.0</a><time datetime="2026-12-20">2026.12.20</time></div>
@@ -208,10 +214,10 @@
       <div class="questions">
         <details open><summary>电脑合盖、休眠了还能连吗？</summary><p>被控 Mac 需要保持唤醒、联网，应用和 KiteDock 客户端都要在运行。合盖后如果进入休眠，连接会中断。中继负责登录、设备管理和转发连接，任务仍在 Mac 上运行。</p></details>
         <details><summary>和只同步对话的远程工具有什么区别？</summary><p>只收发消息时，聊天界面就够了。KiteDock 让你直接操作桌面应用的主窗口，可以切换会话、展开文件改动、点击操作按钮。独立弹窗和系统级界面可能无法显示。</p></details>
-        <details><summary>DOM 流和画面流怎么选？</summary><p>OpenCode 和 Antigravity 独立桌面版目前只支持画面流。使用 Codex 和 DeepSeek Harness 读代码、选文字、看长对话，先用 DOM 流。它在浏览器里重建界面，后续只传变化。看图、动画或遇到排版不完整时，切换到直接传输应用画面的画面流。</p></details>
+        <details><summary>DOM 流和画面流怎么选？</summary><p>三款应用均通过本机调试协议（CDP）投屏。读代码、选文字、看长对话时，建议用 DOM 流。它在浏览器里重建界面，后续只传变化。看图、动画或遇到排版不完整时，切换到直接传输应用画面的画面流。</p></details>
         <details><summary>能看到其他窗口吗？控制权限有多大？</summary><p>后台服务允许获授权的用户启动、重启和投屏受支持的应用，以及更新客户端。获准的控制者可以读取其中的内容、输入文字和批准请求，可能借助应用访问文件或执行命令。请只授权可信账号。<a href="https://github.com/GaryChangCN/kitedock#安全与撤销">安全与撤销指南 ↗</a></p></details>
         <details><summary>连接需要打洞吗？流量经过哪里？</summary><p>Mac 主动通过 WSS 连接自托管中继，浏览器也连接这台中继，双方经它转发画面和输入。无需在 Mac 所在的网络做端口映射或打洞。中继可以接触会话内容，请部署在你信任的主机上。</p></details>
-        <details><summary>可以直接用这个网站连接吗？</summary><p>这里是静态产品介绍页。请先部署自己的中继，再从中继地址登录。控制端用浏览器，被控端用 Mac。OpenCode 和 Antigravity 需要 0.9.0 或更高版本的客户端和中继。</p></details>
+        <details><summary>可以直接用这个网站连接吗？</summary><p>这里是静态产品介绍页。请先部署自己的中继，再从中继地址登录。控制端用浏览器，被控端用 Mac。网页管理需要同时更新客户端和中继。</p></details>
       </div>
     </section>
   </main>

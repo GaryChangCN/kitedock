@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KiteDock · Screen casting for coding agents</title>
-  <meta name="description" content="Cast Codex, DeepSeek Harness, OpenCode and Antigravity from your Mac to a browser. Check progress and send input through your own relay.">
+  <meta name="description" content="Cast Codex, DeepSeek Harness and VS Code from your Mac to a browser. Check progress and send input through your own relay.">
   <meta name="theme-color" content="#e4f1ff">
   <link rel="canonical" href="https://kitedock.garychang.cn/en.html">
   <link rel="alternate" hreflang="zh-CN" href="https://kitedock.garychang.cn/">
@@ -54,7 +54,7 @@
   <main>
     <section class="hero" aria-labelledby="headline">
       <h1 id="headline">Cast your <span>coding agents<svg viewBox="0 0 240 19" fill="none" aria-hidden="true"><path d="M3 15Q105-5 236 10" stroke="#609eff" stroke-width="5" stroke-linecap="round"/><path d="M42 17Q150 2 211 14" stroke="#9dc7ff" stroke-width="2.5" stroke-linecap="round"/></svg></span></h1>
-      <p>Cast app windows from your Mac to a browser. Check progress and keep chatting.<br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>OpenCode</b> · <b>Antigravity</b></p>
+      <p>Cast app windows from your Mac to a browser. Check progress and keep chatting.<br><b>Codex</b> · <b>DeepSeek Harness</b><span class="divider"> · </span><b>VS Code</b></p>
       <div class="actions">
         <a class="primary" href="#start">Get started <svg><use href="#arrow"/></svg></a>
         <button class="install copy" title="Copy the Mac client installation command" aria-label="Copy the Mac client installation command"><code>npm i -g kitedock</code><svg><use href="#copy"/></svg></button>
@@ -117,7 +117,7 @@
         </ol>
         <div class="terminal">
           <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Mac · Terminal</div>
-          <div class="choices" role="group" aria-label="Select an app to cast"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="opencode">OpenCode</button><button aria-pressed="false" data-app="antigravity">Antigravity</button></div>
+          <div class="choices" role="group" aria-label="Select an app to cast"><button aria-pressed="true" data-app="codex">Codex</button><button aria-pressed="false" data-app="dsh">DeepSeek Harness</button><button aria-pressed="false" data-app="vscode">VS Code</button></div>
           <p class="requirements" aria-live="polite">Start Codex from the dashboard. If local debugging is off in a running app, save work before confirming a restart.</p>
           <div class="cmd"><span>Install the client</span><code>npm i -g kitedock</code><button class="copy" aria-label="Copy install command"><svg><use href="#copy"/></svg></button></div>
           <div class="cmd"><span>Pair once</span><code>kitedock device login kite.example.org</code><button class="copy" aria-label="Copy pairing example"><svg><use href="#copy"/></svg></button></div>
@@ -131,7 +131,13 @@
         <div class="eyebrow">RELEASES</div>
         <h2 id="changes-title">Changelog</h2>
         <article>
-          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.17.0">v0.17.0</a><span>Latest</span><time datetime="2026-12-23">2026.12.23</time></div>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.18.0">v0.18.0</a><span>Latest</span><time datetime="2026-12-25">2026.12.25</time></div>
+          <h3>Cast multiple VS Code windows</h3>
+          <p>Choose VS Code windows by project in My devices. Pick DOM or frames for each window and view them side by side on the infinite canvas. Save all projects before restarting VS Code.</p>
+          <p>Casting now uses CDP for Codex, DeepSeek Harness and VS Code. Foreground casting commands have been removed. Update the relay first, then the CLI. Manage apps in the dashboard.</p>
+        </article>
+        <article>
+          <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.17.0">v0.17.0</a><time datetime="2026-12-23">2026.12.23</time></div>
           <h3>Manage Mac apps from the browser</h3>
           <p>Pair once to start the macOS background service. Start or stop individual casts, check debugging status and confirm app restarts in the browser. Each browser remembers zoom by device and app. Disconnecting restores the original Mac layout.</p>
         </article>
@@ -150,13 +156,13 @@
           <a class="canvas-preview" href="assets/canvas.png" aria-haspopup="dialog"><svg><use href="#expand"/></svg>View the multi-app screenshot</a>
           <p><b>Remote editing</b> DOM streams show the caret and selection in text fields and rich editors. Long-press to select a word or drag to extend. The toolbar supports select all, copy, cut, paste, undo and redo.</p>
           <p><b>Clipboard and drafts</b> Copy and paste use the Mac clipboard. Preview its latest text and copy it locally or insert it into a draft. Unchanged drafts clear only after the Mac confirms insertion.</p>
-          <p><b>Devices</b> Updated icons for Codex, DeepSeek Harness and OpenCode. Removing an offline device keeps its pairing. It reappears when it reconnects.</p>
+          <p><b>Devices</b> Updated app icons. Removing an offline device keeps its pairing. It reappears when it reconnects.</p>
           <p>Upgrade both the relay and the Mac client. Restart sharing and refresh the browser.</p>
         </article>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.14.0">v0.14.0</a><time datetime="2026-12-22">2026.12.22</time></div>
           <h3>Grouped commands and offline device cleanup</h3>
-          <p>Run <code>kitedock control codex dsh</code> to share multiple apps and <code>kitedock device</code> to manage pairing. Older commands still work.</p>
+          <p>This version grouped commands for casting multiple apps and managing device pairing.</p>
           <p>Upgrade older clients with npm once. Then use <code>kitedock update</code>. Removing an offline Mac keeps it paired. It returns when it reconnects.</p>
         </article>
         <article>
@@ -180,7 +186,7 @@
         <article>
           <div class="version"><a href="https://www.npmjs.com/package/kitedock/v/0.10.1">v0.10.1</a><time datetime="2026-12-21">2026.12.21</time></div>
           <h3>Stop casting and switch servers</h3>
-          <p>Run <code>kitedock stop</code> to stop sharing from another terminal. Switch servers or remove a local pairing even if the previous server is offline.</p>
+          <p>Added a way to stop casting from a second terminal. Switch servers or remove a local pairing even if the previous server is offline.</p>
         </article>
         <article>
           <div class="version"><a href="https://github.com/GaryChangCN/kitedock/releases/tag/v0.10.0">v0.10.0</a><time datetime="2026-12-20">2026.12.20</time></div>
@@ -208,10 +214,10 @@
       <div class="questions">
         <details open><summary>Can I connect while the Mac is asleep?</summary><p>The Mac must be awake and online, with the app and KiteDock running. Closing the lid usually puts it to sleep.</p></details>
         <details><summary>How does this differ from syncing a chat?</summary><p>KiteDock shows the app’s main window. You can switch conversations, expand file changes and confirm actions. Separate windows and system dialogs may be missing.</p></details>
-        <details><summary>Which stream should I use?</summary><p>OpenCode and standalone Antigravity use frames. For Codex and DeepSeek Harness, start with DOM mode to read code and select text. Switch to frames for images, animation or layout issues.</p></details>
+        <details><summary>Which stream should I use?</summary><p>All three apps use the Chrome DevTools Protocol (CDP). Start with DOM mode to read code and select text. Switch to frames for images, animation or layout issues.</p></details>
         <details><summary>What can someone with access do?</summary><p>Authorized users can launch, restart and cast supported apps and update the client. A viewer can read a shared window, type and approve requests, which may grant access to files and commands. Only authorize trusted accounts. <a href="https://github.com/GaryChangCN/kitedock/blob/main/README.en.md#security-and-revocation">Security and revocation ↗</a></p></details>
         <details><summary>Do I need port forwarding? Where does traffic go?</summary><p>The Mac connects out to your relay over WSS, and the browser connects there too. No inbound port is needed on the Mac. The relay authenticates users and forwards screen content and input, so run it on a trusted host.</p></details>
-        <details><summary>Can I connect directly from this website?</summary><p>This is the project website. Deploy your own relay and sign in there. The controller only needs a browser. OpenCode and Antigravity require version 0.9.0 or newer on both ends.</p></details>
+        <details><summary>Can I connect directly from this website?</summary><p>This is the project website. Deploy your own relay and sign in there. The controller only needs a browser. Update both the relay and the CLI for web management.</p></details>
       </div>
     </section>
   </main>

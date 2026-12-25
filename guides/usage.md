@@ -8,38 +8,26 @@
 
 - 在「我的设备」选择电脑和应用，点击「启动投屏」。每个应用独立开关。后台服务按配对记录记住所选应用，服务重启后仅检查窗口，不会自动启动或退出应用。
 - 应用更新后可能丢失调试参数。看到「调试未开启」时，请先保存工作，再确认「重启并开启调试」。普通启动不会退出应用。停止投屏会保留窗口和本地调试端口。
-- 「检查并更新」会在有新版时通过 npm 全局安装稳定版并重启服务。仅支持 npm 全局安装，更新前请保留其他访问方式。原生应用的屏幕录制和辅助功能权限可能需要为后台服务单独授权。
-- 旧版已配对用户先结束前台共享，再运行一次 `kitedock service start`。用 `kitedock service status` 检查状态，`kitedock service restart` 重新加载，`kitedock service stop` 停止并取消自启。使用下方前台命令前请先停止服务。执行 `kitedock device logout` 成功后会卸载服务。
+- 「检查并更新」会在有新版时通过 npm 全局安装稳定版并重启服务。仅支持 npm 全局安装，更新前请保留其他访问方式。
+- 旧版已配对用户先结束前台共享，再运行一次 `kitedock service start`。用 `kitedock service status` 检查状态，`kitedock service restart` 重新加载，`kitedock service stop` 停止并取消自启。执行 `kitedock device logout` 成功后会卸载服务。
 
 ## 应用与通道
 
-以下是可选的终端前台模式。
+所有应用均通过本机调试协议（CDP）投屏。在「我的设备」里选择 Mac、应用和通道。
 
-| Mac 应用 | 共享命令 | 可用通道 |
+| Mac 应用 | 采集方式 | 可用通道 |
 | --- | --- | --- |
-| Codex | `kitedock control codex` | DOM 流、画面流 |
-| DeepSeek Harness | `kitedock control dsh` | DOM 流、画面流 |
-| OpenCode 桌面版 | `kitedock control opencode` | 单窗口画面流 |
-| Antigravity 独立桌面版 | `kitedock control antigravity` | 单窗口画面流 |
+| Codex | CDP | DOM 流、画面流 |
+| DeepSeek Harness | CDP | DOM 流、画面流 |
+| VS Code 桌面版 | CDP | 按项目窗口选择 DOM 流或画面流 |
 
-**Codex 和 DeepSeek Harness** 请先保存工作。从客户端 0.10.0 起，共享命令会检查所选应用的本地调试端口，已就绪时直接连接，未运行时自动启动。若应用正在运行但未开启调试，KiteDock 会请求正常退出，等应用退出后再用本机随机端口（`127.0.0.1`）重新启动。若有保存提示，请在 Mac 上处理。退出超时不会强制结束进程。
+**Codex 和 DeepSeek Harness** 使用本地调试端口。启动投屏时，后台服务会连接已就绪的应用，或启动尚未运行的应用。若应用正在运行但未开启调试，请先保存工作，在网页确认重启。服务会请求正常退出，超时不会强制结束进程。如有保存提示，请在 Mac 上处理。
 
-`kitedock status` 可查看配对信息、调试地址和窗口状态，未配对时也能检查本机。调试端口已开启但主窗口未就绪时，请打开主窗口。查看状态和刷新网页不会触发重启。按 Ctrl+C 停止共享后，正常退出并重新打开应用可关闭调试端口。
+`kitedock status` 可查看配对信息、调试地址和窗口状态，未配对时也能检查本机。调试端口已开启但主窗口未就绪时，请打开主窗口。查看状态和刷新网页不会触发重启。在网页停止投屏后，正常退出并重新打开应用可关闭调试端口。
 
-**OpenCode 和 Antigravity** 需要客户端和中继均为 0.9.0 或以上。已有 Microsoft 配对可继续使用。请使用 macOS 14 或以上版本，安装 Xcode 命令行工具（`xcode-select --install`）。在「系统设置 → 隐私与安全性」中，给运行 KiteDock 的终端开启屏幕录制和辅助功能权限，然后重启终端。这些是系统级权限，请只授予可信终端，用完可以撤回。
+**VS Code 稳定版** 通过本机 CDP 投屏，无需为它授权屏幕录制或辅助功能。先更新中继，再更新 CLI。主窗口未开启调试时，请保存所有项目，确认后再重启。启停投屏和重启应用都影响全部工作台窗口，包括之后新开的窗口。
 
-正常打开 OpenCode 或 Antigravity，每款应用仅留一个可见主窗口，保持在当前桌面，避免最小化。无需开启调试端口。首次使用会在本机用 Swift 编译窗口助手。支持点击、滚动、文字输入和常用编辑键，使用 PNG 画面流，暂不支持 DOM、远端缩放和画质切换。当前适配独立桌面版，不含终端 TUI 和 Antigravity IDE。窗口关闭、隐藏或出现多个主窗口时，连接可能中断。
-
-直接运行 `kitedock` 可交互式配对和选择应用。用 `kitedock control --help` 或 `kitedock device --help` 查看分组帮助。共享多个应用时用空格分隔名称。
-
-```sh
-kitedock control codex dsh
-kitedock control opencode antigravity
-kitedock control codex dsh opencode antigravity
-kitedock control stop
-```
-
-旧版的 `kitedock codex`、`kitedock dsh`、`kitedock opencode`、`kitedock antigravity`、`kitedock start --apps dsh,codex` 和顶层配对、停止命令继续可用。`kitedock all` 和 `kitedock control all` 都只共享 Codex 和 DeepSeek Harness。
+选择器按项目名列出窗口，无法识别项目时显示窗口编号。每个窗口有独立的标签、连接和缩放比例。窗口关闭重开后请重新选择。DOM 流支持 Monaco 编辑器输入，终端选区及扩展 Webview 的编辑状态可能无法确认，遇到显示或输入异常时可切换画面流。系统原生菜单和对话框需在 Mac 上操作。
 
 <details>
 <summary>通道原理、画质和已知限制</summary>
@@ -47,7 +35,7 @@ kitedock control stop
 - DOM 流重建无脚本的文档，首次同步全量，后续有变化才发增量。新版两端会协商压缩较大的文档包，图片分块发送，让交互更新可以穿插传输。悬停和普通纵向滚动在本地预览，随后按远端滚动位置校正。桌面端空闲时等待文档、滚动或输入等事件唤醒采集，每隔约 650 毫秒复查布局。支持滚动、悬停、光标和部分选区。外部资源、原生对话框和部分选区可能不完整。
 - 0.7.0 起，DOM 流对主窗口内可见的 Canvas、iframe、webview、embed 和 object 预览补充局部 WebP 画面。最多跟踪 6 个区域，活跃时约每 300 毫秒检查一个区域，连续两轮相同后逐步降频，单个静止区域最长约 1.8 秒检查一次。有键盘或点击等操作时会提前检查，画面有变化才传输。区域内的图像文字不能直接选取。独立窗口、系统预览、受保护内容和单独合成的原生视图可能无法显示。网页无法通过此功能读取任意文件或指定截图坐标。
 - 从 0.5.0 起，DOM 流支持已加载的 `<img>`，包括视口外的图片。桌面端将图片转成静态 WebP，通过 WebSocket 二进制帧发送，网页无需访问图片源站。同一连接按 SHA-256 去重，缓存命中只发 40 字节引用。缓存最多 256 项、16 MiB，断开或切换通道后清空。图片最长边限制为 2048 像素，单张编码后不超过 2 MiB。跨域图片仅尝试从当前页面已加载的资源中读取，源文件上限为 8 MiB。CSS 背景图、动图播放和无法读取的资源可切换到画面流查看。
-- Codex 和 DeepSeek Harness 的画面流支持三档画质，在放大镜菜单切换。「均衡」默认使用 WebP，「流畅」降低分辨率和编码质量，「无损」使用 PNG。桌面端不支持 WebP 时回退到 PNG。新版最多同时等待四帧的回执，网络拥塞时优先保留最新画面。旧客户端继续使用单帧 PNG。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
+- 三款应用的画面流均支持三档画质，在放大镜菜单切换。「均衡」默认使用 WebP，「流畅」降低分辨率和编码质量，「无损」使用 PNG。桌面端不支持 WebP 时回退到 PNG。新版最多同时等待四帧的回执，网络拥塞时优先保留最新画面。旧客户端继续使用单帧 PNG。请遵守所用网络和代理服务的流量及内容规则。高流量连续使用前核对 [Cloudflare 限制](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/)。
 - 两种通道都仅控制匹配的应用主窗口。切换应用之前请核对目标，避免在远程界面处理密码和其他敏感资料。
 
 </details>
@@ -62,7 +50,7 @@ kitedock control stop
 
 打开两个或更多桌面标签后，点画布下方的「多应用」可同时查看多个应用。DOM 流和画面流可以混排。0.16.0 起，画布根据各应用实际宽高比排布窗口。点击窗口或顶部标签切换控制，首次点击未选中的窗口只切换焦点。蓝框标出当前接收输入的窗口。已被其他页面控制的应用不会自动接管。多路实时连接会增加带宽和设备负载。再次点「多应用」或退出画布，只保留当前连接。刷新页面后默认仍为单应用。
 
-网页左侧选择设备，右侧选择应用和通道，点击「开始控制」。设备列表在前台每 5 秒刷新，后台服务每 15 秒检查应用状态，也可以手动刷新。点击工具栏「＋」打开新连接，点通道名更换通道，确认前保留原连接。每个标签对应一台电脑上的一个应用。默认只有当前标签保持控制流，切换时断开旧连接。浏览器按账号在 localStorage 保存标签顺序、设备 ID、应用和通道，刷新后点击标签重新连接。点「断开」保留标签，点「×」移除标签。关闭当前标签时会尝试连接相邻标签。一个应用同时仅允许一个控制页面，若已有其他页面连接，点击「接管控制」会断开原页面。
+网页左侧选择设备，右侧选择应用和通道，点击「开始控制」。设备列表在前台每 5 秒刷新，后台服务每 15 秒检查应用状态，也可以手动刷新。点击工具栏「＋」打开新连接，点通道名更换通道，确认前保留原连接。每个标签对应一台电脑上的一个应用窗口。默认只有当前标签保持控制流，切换时断开旧连接。浏览器按账号在 localStorage 保存标签顺序、设备 ID、应用和通道，刷新后点击标签重新连接。点「断开」保留标签，点「×」移除标签。关闭当前标签时会尝试连接相邻标签。一个应用同时仅允许一个控制页面，若已有其他页面连接，点击「接管控制」会断开原页面。
 
 <details>
 <summary>查看单应用示例 · Codex 对话和文件变更</summary>
@@ -113,16 +101,16 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 中继验证 Microsoft ID 令牌的签名、签发方、受众、有效期和租户，使用 [对象 ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference) 匹配白名单。邮箱和显示名称不会授予访问权限。设备归属按租户和对象 ID 隔离，允许不同账号使用相同设备名。服务器保存设备凭据摘要及归属，邀请记录保存在同一数据卷。
 
-本机 `~/.kitedock/device.json` 保存该设备专属凭据，不要复制到其他电脑。每个本地用户一次绑定一台服务器。登录后需在前台显式启动共享。
+本机 `~/.kitedock/device.json` 保存该设备专属凭据，不要复制到其他电脑。每个本地用户一次绑定一台服务器。登录后在「我的设备」选择要投屏的应用。
 
-用 `kitedock device rename "工作电脑"` 给本机改名，或启动时运行 `kitedock control codex dsh --name "家里的 Mac"`。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。静态密钥设备仍使用管理员配置的 ID。
+用 `kitedock device rename "工作电脑"` 给本机改名。支持 1–40 个字符，可以使用中文、字母、数字、空格、点、下划线和短横线。同一账号内不能重名。设备名称与身份凭据分开保存，改名无需重新配对，不中断共享。
 
 ### 停止共享和切换服务器
 
-以下分组命令适用于 CLI 0.14.0 及以上版本。
+在网页点击「停止投屏」只会断开所选应用。要停用整台 Mac 的后台服务，请在本机操作。
 
-- `kitedock control stop` 可在另一个终端停止当前系统用户的所有本机共享，包括正在重连的进程。保留配对，桌面应用继续运行。
-- `kitedock device status` 查看配对的服务器、设备名和账号 ID。`kitedock control status` 检查本机应用端口和窗口。`kitedock status` 一次查看两类信息。
+- `kitedock service stop` 停止后台服务并取消登录自启。保留配对，桌面应用继续运行。
+- `kitedock device status` 查看配对的服务器、设备名和账号 ID。`kitedock status` 还会检查后台服务、本机应用端口和窗口。
 - 若要撤销旧设备，先运行 `kitedock device logout`。旧服务器无法访问时，使用 `kitedock device logout --local` 清除本机配对，旧服务器上的设备记录仍会保留。恢复访问后可在旧站点「管理设备」中移除。
 - 也可以在交互式终端直接运行 `kitedock device login new.example.org`。确认后仅联系新服务器，登录成功才替换本机配对，默认沿用设备名。取消或登录失败会保留旧配对。切换不会撤销旧服务器上的设备。
 
@@ -132,6 +120,4 @@ DOM 流连接时会显示中继连接、被控端响应和首帧接收阶段。�
 
 配对码模式不会在后台查询 npm。可主动运行 `kitedock update --check` 检查稳定版。
 
-从 0.14.0 起，运行 `kitedock update --check` 可只检查版本，运行 `kitedock update` 会通过 npm 全局安装最新稳定版。命令不会降级、修改配对或中断正在运行的共享。手动更新后运行 `kitedock service restart`，前台模式下则重新启动共享。0.13.0 及更早版本请先执行一次 `npm install -g kitedock@latest --registry=https://registry.npmjs.org`。
-
-使用 Microsoft 配对时，在终端启动共享后，客户端会在后台向 npm 官方仓库查询 KiteDock 最新稳定版。每台 Mac 的同一用户每天最多查询一次，长时间运行也会检查。有新版时显示版本号和升级命令，不会自动安装或重启。检查不发送配对信息、应用内容或中继地址。设置 `NO_UPDATE_NOTIFIER=1` 可关闭提醒。CI 和非交互日志默认跳过。
+从 0.14.0 起，运行 `kitedock update --check` 可只检查版本，运行 `kitedock update` 会通过 npm 全局安装最新稳定版。命令不会降级、修改配对或中断正在运行的共享。手动更新后运行 `kitedock service restart`。0.13.0 及更早版本请先执行一次 `npm install -g kitedock@latest --registry=https://registry.npmjs.org`。

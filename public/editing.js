@@ -26,6 +26,15 @@ export function shortcut(op) {
 
 export function allowedEdit(editor, op) {
   if (!editor) return false;
+  // xterm paints its selection on a canvas. Its hidden textarea cannot
+  // confirm the selected characters or implement document editing actions.
+  if (editor.kind === "terminal")
+    return (
+      !editor.protected &&
+      (op === "copy" ||
+        op === "selectAll" ||
+        (editor.writable && (op === "insert" || op === "paste")))
+    );
   switch (op) {
     case "selectAll":
       return !editor.protected;

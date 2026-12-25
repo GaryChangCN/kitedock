@@ -1,5 +1,4 @@
 import { pairingOrigin } from "./network.js";
-import { applications } from "./apps.js";
 
 export function loginCommand(origin, pairing = false) {
   if (pairing)
@@ -8,13 +7,6 @@ export function loginCommand(origin, pairing = false) {
     return "kitedock device login '" + origin + "'";
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return null;
   return "kitedock device login " + origin;
-}
-
-export function shareCommands(scope) {
-  const app = applications.get(scope);
-  if (!app && scope !== "all") throw Error("Unknown app");
-  const share = "kitedock control " + (scope === "all" ? "codex dsh" : scope);
-  return app?.native ? ["open -a " + app.label, share] : [share];
 }
 
 function command(text) {
@@ -65,23 +57,8 @@ export function setupGuide(root, { back, finish }) {
     </div>
     <div class="guide-page" hidden>
       <div><strong>登录后可关闭终端</strong><br>新版 CLI 会随 macOS 用户登录启动后台服务。返回「我的设备」，选择应用并点击「启动投屏」。可以同时开启多个应用。旧版已配对用户升级后，请先结束前台共享，再运行 <code>kitedock service start</code>。</div>
-      <div>Codex 和 DeepSeek Harness 需要本地调试协议（CDP）。如果应用正在运行但调试未开启，网页会先请求确认。请保存工作后再重启。</div>
-      <details><summary>可选 · 改用终端前台共享</summary>
-      <p>请先停止后台服务，运行 <code>kitedock service stop</code>。</p>
-      <div><strong>在被控 Mac 上选择要共享的应用</strong>
-        <div class="scope" role="group" aria-label="共享范围">
-          <button value="codex">Codex</button><button value="dsh">DeepSeek Harness</button>
-          <button value="opencode">OpenCode</button><button value="antigravity">Antigravity</button>
-          <button value="all">Codex + DeepSeek Harness</button>
-        </div>
-      </div>
-      <div><div class="launch-hint"></div>
-        <div class="launch"></div>
-      </div>
-      <div><strong>启动共享</strong> · 已配对的电脑无需重新登录
-        <div class="share"></div>
-        保持终端运行，按 Ctrl+C 停止共享。
-      </div></details>
+      <div>Codex、DeepSeek Harness 和 VS Code 需要本地调试协议（CDP）。如果应用正在运行但调试未开启，网页会先请求确认。请保存工作后再重启。</div>
+      <div>VS Code 开启后可按项目选择窗口，重启会影响所有窗口。</div>
     </div>
     <div class="guide-page" hidden>
       <div><strong>在控制端打开本站</strong><br>${pairing ? "输入中继的访问密码" : "登录同一个 Microsoft 账号"}，在「我的设备」里选择在线电脑，再选择应用。</div>
@@ -93,12 +70,11 @@ export function setupGuide(root, { back, finish }) {
   const find = (selector) => root.querySelector(selector);
   const tabs = [...root.querySelectorAll(".guide-tabs button")];
   const pages = root.querySelectorAll(".guide-page");
-  const choices = root.querySelectorAll(".scope button");
   const next = find(".next"),
     status = find('[role="status"]');
   const login = loginCommand(location.origin, pairing);
   find(".install").append(
-    "网页管理需要 CLI 0.17.0 或以上版本。已安装新版可跳过此步。",
+    "VS Code 需要中继和 CLI 均为 0.18.0 或以上版本。已安装新版可跳过此步。",
     command(
       "npm install -g kitedock@latest --registry=https://registry.npmjs.org",
     ),
@@ -110,17 +86,6 @@ export function setupGuide(root, { back, finish }) {
   find(".status").append(command("kitedock status"));
   find(".back").hidden = !back;
   find(".back").onclick = back;
-  function choose(scope) {
-    for (const b of choices) b.setAttribute("aria-pressed", b.value === scope);
-    find(".launch-hint").textContent = applications.get(scope)?.native
-      ? "打开 " +
-        applications.get(scope).label +
-        " 独立桌面版，仅保留一个主窗口。需要 macOS 14+、Xcode 命令行工具，并为终端授予屏幕录制和辅助功能权限。仅支持画面流。"
-      : "请先保存工作。下方命令会自动启动所选应用。若应用已运行但未开启本地调试，KiteDock 会先正常退出再重启它。";
-    const commands = shareCommands(scope);
-    find(".share").replaceChildren(command(commands.pop()));
-    find(".launch").replaceChildren(...commands.map(command));
-  }
   function show(step) {
     tabs.forEach((b, i) => {
       b.setAttribute("aria-pressed", i === step);
@@ -150,9 +115,7 @@ export function setupGuide(root, { back, finish }) {
           };
   }
   tabs.forEach((b, i) => (b.onclick = () => show(i)));
-  for (const b of choices) b.onclick = () => choose(b.value);
-  function open(step = 0, app) {
-    choose(applications.has(app) ? app : "codex");
+  function open(step = 0) {
     show(step);
   }
   open();

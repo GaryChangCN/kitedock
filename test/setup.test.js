@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginCommand, shareCommands } from "../public/setup.js";
+import { loginCommand } from "../public/setup.js";
 import { origin } from "../src/cli/login.js";
 
 test("the guide uses the relay HTTPS origin including its port", () => {
@@ -22,19 +22,4 @@ test("the guide uses the relay HTTPS origin including its port", () => {
   ]) {
     assert.equal(loginCommand(invalid), null);
   }
-});
-
-test("the guide needs only the share command for debugger apps", () => {
-  for (const scope of ["codex", "dsh"])
-    assert.deepEqual(shareCommands(scope), ["kitedock control " + scope]);
-  assert.deepEqual(shareCommands("all"), ["kitedock control codex dsh"]);
-  assert.deepEqual(shareCommands("opencode"), [
-    "open -a OpenCode",
-    "kitedock control opencode",
-  ]);
-  assert.deepEqual(shareCommands("antigravity"), [
-    "open -a Antigravity",
-    "kitedock control antigravity",
-  ]);
-  assert.throws(() => shareCommands("other"), /Unknown app/);
 });

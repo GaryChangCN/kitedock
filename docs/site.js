@@ -78,12 +78,11 @@ for (const button of targets) {
   button.onclick = () => {
     select(targets, button);
     const id = button.dataset.app;
-    const native = id === "opencode" || id === "antigravity";
     const app = button.textContent;
-    if (native) {
+    if (id === "vscode") {
       $(".requirements").textContent = english
-        ? "Standalone app, frame streaming only. Use macOS 14+ and Xcode Command Line Tools. Grant Screen Recording and Accessibility permissions and keep one visible main window per app."
-        : "独立桌面版 · 仅画面流。需要 macOS 14+ 和 Xcode 命令行工具。开启屏幕录制和辅助功能权限，每款应用只留一个可见主窗口。";
+        ? "Select projects individually in My devices. Casting covers all VS Code windows. Save work in every project before confirming a restart."
+        : "在「我的设备」按项目选择窗口。启动投屏会共享所有 VS Code 工作台窗口，确认重启前请先保存所有项目。";
     } else {
       $(".requirements").textContent = english
         ? `Start ${app} from the dashboard. If local debugging is off in a running app, save work before confirming a restart.`

@@ -182,3 +182,22 @@ test("removing an offline device in management preserves other desktops and acco
   assert.equal(stored.get("mirror.app.other"), "dsh");
   assert.equal(stored.has("mirror.app.old"), false);
 });
+
+test("VS Code tabs persist live window keys without workspace names and never reuse a closed window", () => {
+  const [a, b] = ["a", "b"].map((k) => ({
+    id: "vscode-" + k.repeat(16),
+    label: "VS Code · project-" + k,
+  }));
+  const raw = JSON.stringify(
+    [a, b].map(({ id }) => ({ host: "mac", app: id, mode: "dom" })),
+  );
+  const devices = [{ id: "mac", label: "Mac", apps: [b, a] }];
+  const tabs = restoreTabs(raw, devices);
+  assert.deepEqual(
+    [...tabs.values()].map((t) => t.appName),
+    [a.label, b.label],
+  );
+  assert.equal(savedTabs(tabs), raw);
+  devices[0].apps.pop();
+  assert.deepEqual([...restoreTabs(raw, devices).keys()], ["mac/" + b.id]);
+});

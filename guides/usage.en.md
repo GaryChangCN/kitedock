@@ -8,36 +8,24 @@ After pairing with a trusted relay, macOS starts a per-user LaunchAgent at login
 
 - In My devices choose the computer and an app, then start casting. Each app is independent. The agent remembers enabled apps for this pairing. Restarting the service checks existing windows without opening or quitting apps.
 - If an update disabled local debugging (CDP), save work before confirming **Restart and enable debugging**. A normal start never quits an app. Stopping a cast leaves the window and any debugging port open.
-- Checking for updates in the dashboard can install a newer stable CLI from npm and restart the service. The installation must be a global npm package. Keep another way to reach the computer when updating. Native apps may require separate macOS permissions for the service.
-- For existing pairings stop the foreground client and run `kitedock service start` once. Use `kitedock service status`, `kitedock service restart` or `kitedock service stop` to inspect, reload or disable it. Run stop before using the foreground commands below. Logging out with `kitedock device logout` uninstalls the service.
+- Checking for updates in the dashboard can install a newer stable CLI from npm and restart the service. The installation must be a global npm package. Keep another way to reach the computer when updating.
+- If you upgraded from foreground sharing, end the old share and run `kitedock service start` once. Use `kitedock service status` to check the service and `kitedock service restart` to reload it.
 
 ## Apps and streams
 
-The following instructions describe optional foreground mode.
+All supported apps use the Chrome DevTools Protocol (CDP). Choose your Mac, app and stream in **My devices**.
 
-| Mac app | Command | Streams |
+| Mac app | Capture | Streams |
 | --- | --- | --- |
-| Codex | `kitedock control codex` | DOM and frames |
-| DeepSeek Harness | `kitedock control dsh` | DOM and frames |
-| OpenCode desktop | `kitedock control opencode` | Single-window frames |
-| Antigravity standalone | `kitedock control antigravity` | Single-window frames |
+| Codex | CDP | DOM and frames |
+| DeepSeek Harness | CDP | DOM and frames |
+| VS Code desktop | CDP | DOM or frames per window |
 
-**Codex and DeepSeek Harness** use a local debugging port. The client connects to a ready port or launches the app. If debugging is off, KiteDock requests a normal quit and restarts the app on a random loopback port. Handle any save prompts on the Mac. KiteDock does not force a quit on timeout. Checking status or reloading the browser will not restart an app. If debugging is ready but the window is missing, open its main window.
+**Codex and DeepSeek Harness** use a local debugging port. The client connects to a ready port or launches the app. If debugging is off, save your work and confirm the restart in the dashboard. KiteDock then requests a normal quit and restarts the app on a random loopback port. Handle any save prompts on the Mac. KiteDock does not force a quit on timeout. Checking status or reloading the browser will not restart an app. If debugging is ready but the window is missing, open its main window.
 
-**OpenCode and Antigravity** require the standalone desktop apps, macOS 14+, Xcode Command Line Tools (`xcode-select --install`) and client and relay version 0.9.0 or later. Grant Screen Recording and Accessibility to the trusted terminal under System Settings → Privacy & Security, then restart the terminal. These permissions apply system-wide and can be revoked later.
+**VS Code Stable** uses local CDP without Screen Recording or Accessibility permissions. Update the relay first, then the CLI. Save all projects before enabling debugging. Sharing applies to all current and future workbench windows. Restarting the app affects every window.
 
-Launch each native app and keep one visible main window on the active desktop. The first run builds a Swift helper locally. It supports clicks, scrolling, text and common editing keys over PNG frames. DOM mode, remote zoom, quality settings, terminal UIs and Antigravity IDE are unsupported. Hiding a window or opening more main windows can break the connection.
-
-Run `kitedock` for interactive pairing and app selection. See `kitedock control --help` and `kitedock device --help` for grouped commands. Separate app names with spaces.
-
-```sh
-kitedock control codex dsh
-kitedock control opencode antigravity
-kitedock control codex dsh opencode antigravity
-kitedock control stop
-```
-
-Legacy commands such as `kitedock codex`, `kitedock dsh`, `kitedock opencode`, `kitedock antigravity` and `kitedock start --apps dsh,codex` still work. Both `kitedock all` and `kitedock control all` share only Codex and DeepSeek Harness.
+Pick a project by name, or by window number when the name is unavailable. Each window has its own tab, connection and zoom preference. Select it again after closing and reopening it. DOM mode supports Monaco input. Terminal selections and edits inside extension webviews can be hard to confirm. Switch to frames if needed. Use the Mac for native menus and dialogs.
 
 <details>
 <summary>Stream details, quality and limitations</summary>
@@ -45,7 +33,7 @@ Legacy commands such as `kitedock codex`, `kitedock dsh`, `kitedock opencode`, `
 - **DOM** rebuilds a script-free document, then sends changes. The viewer previews hover and vertical scrolling locally and corrects them from the Mac. Larger updates can be compressed. Images travel in chunks so input stays responsive. External assets, native dialogs and some selections may be incomplete.
 - Canvas, iframe, webview, embed and object previews use local WebP snapshots of up to six visible regions. The client checks one region about every 300 ms during activity, backs off on static views and speeds up after input. Text in these snapshots cannot be selected directly. Protected content, separate windows and native views may be missing.
 - Loaded images can include off-screen content. The client encodes static WebP and deduplicates images within a connection. Cache limits are 256 entries or 16 MiB, with a maximum edge of 2,048 pixels and 2 MiB per encoded image. Disconnecting or changing streams clears the cache. Try frames for animation and CSS backgrounds.
-- **Frames** reproduce the app's rendered pixels. For Codex and DeepSeek Harness, choose Balanced (WebP), Fast (lower resolution and quality) or Lossless (PNG) under the magnifier. The client falls back to PNG if WebP is unavailable. Newer clients can keep four frames in flight and prioritize the latest frame under congestion. Check your network provider's [traffic limits](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/) before sustained high-volume use.
+- **Frames** reproduce the app's rendered pixels. Choose Balanced (WebP), Fast (lower resolution and quality) or Lossless (PNG) under the magnifier. The client falls back to PNG if WebP is unavailable. Newer clients can keep four frames in flight and prioritize the latest frame under congestion. Check your network provider's [traffic limits](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/) before sustained high-volume use.
 
 </details>
 
@@ -102,7 +90,7 @@ Enter the one-time code from the terminal on the indicated Microsoft page for [p
 
 The relay verifies the token signature, issuer, audience, expiry and tenant. Ownership uses the tenant and Microsoft [object ID](https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference). Device credentials are local to `~/.kitedock/device.json`. Do not copy this file between machines. Each local user pairs to one relay at a time.
 
-Run `kitedock device rename "Work Mac"` or pass `--name` when sharing. Names must be unique within an account and use 1–40 Chinese characters, letters, digits, spaces, periods, underscores or hyphens. Renaming preserves pairing and live connections. Omitting the initial name generates an alias. Static devices retain the administrator's ID.
+Run `kitedock device rename "Work Mac"`. Names must be unique within an account and use 1–40 Chinese characters, letters, digits, spaces, periods, underscores or hyphens. Renaming preserves pairing and live connections. Omitting the initial name generates an alias.
 
 When migrating from 0.3.x, back up the volume and unpair with the old client first. Migrate both ends to the Microsoft-based 0.4.x series before continuing. Previous GitHub sign-ins and device credentials do not migrate automatically.
 
@@ -110,10 +98,9 @@ When migrating from 0.3.x, back up the volume and unpair with the old client fir
 
 | Command | Effect |
 | --- | --- |
-| `kitedock control stop` | Stop this local user's shares, including reconnects. Keep apps running and devices paired. |
+| `kitedock service stop` | Stop the service and disable automatic startup. Pairing is preserved. |
 | `kitedock device status` | Show the paired server, device name and account ID. |
-| `kitedock control status` | Check app ports and windows, even before pairing. |
-| `kitedock status` | Show both status reports. |
+| `kitedock status` | Show pairing, service status, debugger ports and windows. |
 | `kitedock device logout` | Revoke pairing and remove local credentials. |
 | `kitedock device logout --local` | Clear the local pairing if the old server is offline. Revoke the old record when available. |
 | `kitedock device login new.example.org` | Replace the local pairing only after sign-in succeeds. The old server retains its record. |
@@ -124,6 +111,4 @@ Changing or clearing the pairing stops shares that use the previous credentials.
 
 Pairing code sessions skip background update checks. Run `kitedock update --check` to check for a stable release manually.
 
-From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Run `kitedock service restart` after a manual CLI update, or restart foreground sharing if applicable. Arrange a backup connection before stopping your only remote link.
-
-An interactive Microsoft-paired session checks npm for updates at most once a day per Mac user. It sends no pairing data, app content or relay address. Set `NO_UPDATE_NOTIFIER=1` to opt out. CI and noninteractive sessions skip notices by default.
+From 0.14.0, run `kitedock update --check` to check or `kitedock update` to install the latest stable version. For earlier versions first run `npm install -g kitedock@latest --registry=https://registry.npmjs.org`. Updating preserves pairing and running shares. Run `kitedock service restart` after a manual CLI update. Arrange a backup connection before stopping your only remote link.

@@ -126,7 +126,7 @@ export function pairingWeb(config, login, paired) {
         <title>已确认配对 · KiteDock</title><script src="/theme.js"></script>
         <link rel="stylesheet" href="/style.css"></head><body class="signin"><article>
         <h1>已确认配对</h1>
-        <p>回到 Mac 终端，等到出现 Paired 后再运行投屏命令。例如 <code>kitedock control codex</code>。启动前请保存工作，应用可能重启。</p>
+        <p>等待 Mac 完成配对并启动后台服务，然后在「我的设备」选择应用，点击「启动投屏」。如果提示需要重启应用，请先保存工作。</p>
         <a href="/">打开控制台 →</a></article></body></html>`);
     }
     return res.writeHead(303, { Location: "/" }).end();

@@ -2,7 +2,6 @@ import { allowedEdit, shortcut } from "./editing.js";
 import "./activity.js";
 import { bindBoard, boardGrid } from "./board.js";
 import { savedTabs, restoreTabs, tabId, tabStorage } from "./workspace.js";
-import { applications } from "./apps.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
 import { bindKeyboard } from "./keyboard.js";
@@ -271,7 +270,7 @@ async function jump(tab, automatic = false) {
     save("mirror.host", tab.host);
     save("mirror.app." + tab.host, tab.app);
     if (app.channels.length > 1) save("mirror.mode", tab.mode);
-    launch({ ...tab, deviceName: host.label }, automatic);
+    launch({ ...tab, deviceName: host.label, appName: app.label }, automatic);
   } catch {
     if (!controller.signal.aborted)
       openPicker(route, "暂时无法确认设备状态，请刷新重试。", tab);
@@ -617,11 +616,7 @@ function labelZoom() {
   $("#larger").disabled = locked || active.remoteZoom === steps.at(-1);
   $("#normal").disabled = locked || active.remoteZoom === 100;
   $("#toolNote").textContent =
-    !active.canZoom && live
-      ? applications.get(route?.app)?.native
-        ? "此应用仅支持本地显示缩放"
-        : "升级桌面客户端后可用"
-      : "";
+    !active.canZoom && live ? "升级桌面客户端后可用" : "";
   $("#fit").setAttribute("aria-pressed", !actual && !board.enabled);
   $("#original").setAttribute("aria-pressed", actual && !board.enabled);
 }
@@ -913,7 +908,13 @@ function startTile(tile, recovering, attempt = 0) {
     },
     closed(e) {
       if (tile === active) return activeClosed(e, attempt, target);
-      failed(e.code === 4014 ? "已停止投屏" : e.code === 4001 ? "已占用" : "点击重试");
+      failed(
+        e.code === 4014
+          ? "已停止投屏"
+          : e.code === 4001
+            ? "已占用"
+            : "点击重试",
+      );
     },
   });
 }
@@ -931,7 +932,8 @@ function activeClosed(e, attempt, target) {
           location.replace("/");
       })
       .catch(() => {});
-  if (e.code === 4014) return choose("已停止此应用的投屏。可在「我的设备」重新启动投屏。");
+  if (e.code === 4014)
+    return choose("已停止此应用的投屏。可在「我的设备」重新启动投屏。");
   if (e.code === 4001)
     return choose("另一页面正在控制这个应用。如需切回，请选择「接管控制」。");
   if (e.code === 4013)
@@ -939,14 +941,7 @@ function activeClosed(e, attempt, target) {
   if (!live && e.code === 4012 && mode === "dom")
     return choose("无法采集或还原 DOM 首帧，请重试或改用画面流。");
   const failedBeforeFrame = !live;
-  const native = applications.get(route.app)?.native;
   if (failedBeforeFrame && !document.hidden && attempt >= 2) {
-    if (native && e.code === 4010)
-      return choose(
-        "无法读取 " +
-          route.appName +
-          "。请检查 Mac 上的可见窗口、屏幕录制和辅助功能权限。",
-      );
     return choose(
       "连续 3 次未收到首帧（连接代码 " +
         e.code +
@@ -958,11 +953,9 @@ function activeClosed(e, attempt, target) {
   status(
     "连接中断",
     e.code === 4012 ? "DOM 流连接中断" : "暂时无法连接 " + route.appName,
-    native && e.code === 4010
-      ? "请保持一个主窗口可见，并确认终端有屏幕录制和辅助功能权限。3 秒后自动重试。"
-      : e.code === 4012
-        ? "可以返回设置，改用画面流。3 秒后自动重试。"
-        : "请确认 " +
+    e.code === 4012
+      ? "可以返回设置，改用画面流。3 秒后自动重试。"
+      : "请确认 " +
           route.deviceName +
           " 仍在线，并已共享 " +
           route.appName +
@@ -1058,6 +1051,8 @@ function clipHint() {
         input: "单行输入框",
         textarea: "多行输入框",
         contenteditable: "富文本编辑区",
+        monaco: "代码编辑器",
+        terminal: "终端",
         document: "页面文本",
       }[state?.kind];
   $("#clipTarget").textContent =
@@ -1068,9 +1063,11 @@ function clipHint() {
   $("#clipSelection").textContent =
     !state || state.protected
       ? ""
-      : state.selected
-        ? "已选中 " + state.selected + " 个字符"
-        : "未选择文本";
+      : state.kind === "terminal"
+        ? "请在终端画面中确认选区"
+        : state.selected
+          ? "已选中 " + state.selected + " 个字符"
+          : "未选择文本";
   for (const b of editButtons) b.disabled = !canEdit(b.dataset.edit);
   $("#clipHint").textContent = pendingFocus
     ? "正在确认远端焦点…"
@@ -1082,9 +1079,11 @@ function clipHint() {
           ? "请先在远端选中文字或点选输入位置。画面流无法确认编辑结果。"
           : !active.canEdit
             ? "旧客户端无法确认选区和操作结果，请检查远端画面。"
-            : state?.writable
-              ? "粘贴使用这台 Mac 的系统剪贴板，会替换当前选区。"
-              : "请在远端选中文字，或先点击可编辑的输入框。";
+            : state?.kind === "terminal"
+              ? "复制前请先在终端选中文字。粘贴多行内容可能直接执行命令。"
+              : state?.writable
+                ? "粘贴使用这台 Mac 的系统剪贴板，会替换当前选区。"
+                : "请在远端选中文字，或先点击可编辑的输入框。";
 }
 function refreshActions() {
   if (clipPanel.matches(":popover-open")) clipHint();

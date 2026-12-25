@@ -105,12 +105,13 @@ async function load(force = true) {
         status.textContent = appNote(app);
         status.classList.toggle("online", app.online);
         row.append(title, status);
-        if (app.online) {
-          const link = document.createElement("a");
-          link.href = "/#device=" + id + "/" + app.id;
-          link.textContent = "进入投屏 →";
-          row.append(link);
-        }
+        if (app.online)
+          for (const target of app.windows ?? [app]) {
+            const link = document.createElement("a");
+            link.href = "/#device=" + id + "/" + target.id;
+            link.textContent = app.windows ? target.label + " →" : "进入投屏 →";
+            row.append(link);
+          }
         panel.className = "manage-controls";
         controls(panel, device, app, load);
         row.append(panel);
@@ -120,7 +121,7 @@ async function load(force = true) {
       const note = document.createElement("div");
       note.className = "service-note";
       note.textContent =
-        "前台共享或旧版客户端。使用新版 CLI 停止前台共享，再运行 kitedock service start 开启网页管理。";
+        "请升级 Mac 客户端。若仍在前台共享，请先按 Ctrl+C 结束共享，再运行 kitedock service start 开启网页管理。";
       item.append(note);
     }
     list.append(item);

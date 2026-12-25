@@ -8,71 +8,44 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { debuggerStatus, target } from "../src/desktop/bridge.js";
 import { devices } from "../src/desktop/devices.js";
-import { localStatus, prepareApp } from "../src/desktop/launch.js";
+import { activate, localStatus } from "../src/desktop/launch.js";
 
 const codex = devices[0].apps.find((app) => app.id === "codex");
-const ready = {
-  host: "127.0.0.1:52525",
-  url: "ws://127.0.0.1:52525/devtools/page/AB",
-};
-const path = "/Applications/ChatGPT.app";
-
-function fixture(probes, state = { path, pid: 42 }) {
-  const calls = [];
-  return {
-    calls,
-    options: {
-      log() {},
-      probe: async () => probes.shift(),
-      lookup: async () => state,
-      stop: async (app, pid) => calls.push(["quit", app.id, pid]),
-      open: async (file) => calls.push(["open", file]),
-    },
-  };
-}
-
-test("reuse an active debugger, including one that comes up during inspection", async () => {
-  for (const probes of [[ready], [null, ready]]) {
-    const { calls, options } = fixture(probes);
-    assert.equal(await prepareApp(codex, options), ready.host);
-    assert.deepEqual(calls, []);
+test("dashboard starts a stopped app or reopens a missing window without quitting", async () => {
+  for (const pid of [undefined, 45]) {
+    const calls = [];
+    const result = await activate(codex, "start", {
+      lookup: async () => ({ pid, path: "demo" }),
+      probe: async () =>
+        calls.length ? { url: "page" } : { host: "loopback" },
+      stop: async () => assert.fail("unexpected quit"),
+      open: async (path) => calls.push(path),
+    });
+    assert.equal(result, "ok");
+    assert.deepEqual(calls, ["demo"]);
   }
 });
-
-test("start a stopped app and wait for a matching window", async () => {
-  const { calls, options } = fixture([null, { host: ready.host }, ready], {
-    path,
+test("dashboard refuses unavailable apps and an expired request before launching", async () => {
+  for (const state of [{}, { multiple: true }, { path: "demo", pid: 12 }]) {
+    assert.equal(
+      await activate(codex, "restart", {
+        lookup: async () => state,
+        active: () => !state.pid,
+        open: async () => assert.fail(),
+        stop: async () => assert.fail(),
+      }),
+      "unavailable",
+    );
+  }
+});
+test("dashboard reports a failed launch if CDP never becomes ready", async () => {
+  const result = await activate(codex, "start", {
+    lookup: async () => ({ path: "demo" }),
+    probe: async () => null,
+    open: async () => {},
+    timeout: 0,
   });
-  assert.equal(await prepareApp(codex, options), ready.host);
-  assert.deepEqual(calls, [["open", path]]);
-});
-
-test("reopen a missing window without quitting a running debugger", async () => {
-  const { calls, options } = fixture([{ host: ready.host }, ready]);
-  assert.equal(await prepareApp(codex, options), ready.host);
-  assert.deepEqual(calls, [["open", path]]);
-});
-
-test("restart only the selected app when debugging is off", async () => {
-  const { calls, options } = fixture([null, null, ready]);
-  assert.equal(await prepareApp(codex, options), ready.host);
-  assert.deepEqual(calls, [
-    ["quit", "codex", 42],
-    ["open", path],
-  ]);
-});
-
-test("never relaunch after a cancelled quit or retry a failed launch in a loop", async () => {
-  const { calls, options } = fixture([]);
-  options.stop = async () => {
-    throw Error("Save prompt");
-  };
-  await assert.rejects(prepareApp(codex, options), /quit normally/);
-  assert.deepEqual(calls, []);
-  const stopped = fixture([], { path });
-  stopped.options.timeout = 0;
-  await assert.rejects(prepareApp(codex, stopped.options), /kitedock status/);
-  assert.deepEqual(stopped.calls, [["open", path]]);
+  assert.equal(result, "failed");
 });
 
 test("status verifies the live browser identity and reports a port even before pairing", async (t) => {

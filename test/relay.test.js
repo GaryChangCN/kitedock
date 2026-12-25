@@ -14,6 +14,17 @@ import { encodePatch } from "../src/desktop/dom-stream.js";
 import { domDecoder } from "../public/images.js";
 import { random, digest } from "../src/relay/auth.js";
 
+const readyManager = {
+  version: "1.0.0",
+  enabled: () => true,
+  status: async ({ id }) => ({
+    id,
+    state: "ready",
+    online: true,
+    enabled: true,
+    version: "1.0.0",
+  }),
+};
 const key = random(),
   origin = "https://mirror.example.org";
 const alice = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
@@ -288,12 +299,7 @@ test("OAuth cookie binding, one-time state, allowlist and logout", async (t) => 
     "/favicon.svg",
   );
   const browser = await login();
-  for (const file of [
-    "codex.png",
-    "dsh.svg",
-    "opencode.svg",
-    "opencode-dark.svg",
-  ]) {
+  for (const file of ["codex.png", "dsh.svg"]) {
     const path = "/" + file;
     assert.equal((await request(path)).status, 401);
     const logo = await request(path, browser);
@@ -473,6 +479,7 @@ test(
     });
     const { dial, login, request, host } = await fixture(t);
     const stop = start({
+      manager: readyManager,
       url: "ws://" + host,
       id: "pc",
       key,
@@ -1277,14 +1284,14 @@ test(
       "X-Mirror-Device": "pc",
     });
     await once(agent, "open");
-    agent.send('[{"id":"opencode","online":true}]');
+    agent.send('[{"id":"codex","online":true}]');
     for (
       let i = 0;
       i < 40 && (await request("/api/devices", headers.Cookie)).text === "[]";
       i++
     )
       await wait(10);
-    const path = "/mirror/pc/opencode/frames";
+    const path = "/mirror/pc/codex/frames";
     const open = (type, page) =>
       dial(path, headers, ["kitedock.v2", "kitedock." + type + "." + page]);
     const active = open("viewer", alice);
@@ -1310,7 +1317,7 @@ test(
 );
 
 test(
-  "a slow native helper does not block reporting other apps",
+  "a slow debugger does not block reporting other apps",
   { timeout: 5000 },
   async (t) => {
     const { host, login, request } = await fixture(t);
@@ -1324,8 +1331,14 @@ test(
       id: "pc",
       key,
       log() {},
-      apps: [{ id: "codex" }, { id: "opencode" }],
-      resolve: async (app) => (app.id === "opencode" ? pending : "ok"),
+      apps: [{ id: "codex" }, { id: "dsh" }],
+      manager: {
+        ...readyManager,
+        async status(app) {
+          if (app.id === "dsh") await pending;
+          return readyManager.status(app);
+        },
+      },
     });
     t.after(stop);
     for (const expected of [false, true]) {
@@ -1471,5 +1484,200 @@ test(
     await next;
     ws.close();
     assert.equal((await stop).status, 503);
+  },
+);
+
+test(
+  "VS Code uses separate window tickets, rejects stale IDs and stops the whole app",
+  { timeout: 5000 },
+  async (t) => {
+    const { request, login, dial } = await fixture(t);
+    const cookie = await login();
+    const headers = { Origin: origin, Cookie: cookie };
+    const agent = dial("/agent", {
+      Authorization: "Bearer " + key,
+      "X-Mirror-Device": "pc",
+    });
+    await once(agent, "open");
+    const windows = ["a", "b"].map((name) => ({
+      id: "vscode-" + name.repeat(16),
+      label: "VS Code · " + name,
+      url: "private",
+    }));
+    const status = {
+      id: "vscode",
+      version: "1.0.0",
+      state: "ready",
+      enabled: true,
+      online: true,
+      windows,
+    };
+    agent.send(JSON.stringify([status]));
+    const list = async () =>
+      JSON.parse((await request("/api/devices?offline=1", cookie)).text)[0]
+        ?.apps;
+    for (let i = 0; i < 50 && !(await list())?.length; i++) await wait(10);
+    const apps = await list();
+    assert.deepEqual(
+      apps.map((a) => a.id),
+      windows.map((w) => w.id),
+    );
+    assert.doesNotMatch(JSON.stringify(apps), /private|windows/);
+    for (const id of ["vscode", "vscode-" + "c".repeat(16)]) {
+      const [error] = await once(
+        dial("/mirror/pc/" + id + "/dom", headers),
+        "error",
+      );
+      assert.match(error.message, /403/);
+    }
+    const viewers = [];
+    for (const { id } of windows) {
+      const pending = once(agent, "message");
+      const viewer = dial("/mirror/pc/" + id + "/dom", headers);
+      await once(viewer, "open");
+      assert.equal(JSON.parse((await pending)[0]).app, id);
+      viewers.push(once(viewer, "close"));
+      assert.deepEqual(
+        (await list()).map((a) => a.busy),
+        [true, viewers.length === 2],
+      );
+    }
+    agent.send(JSON.stringify([{ ...status, enabled: false, online: false }]));
+    for (const closed of viewers) assert.equal((await closed)[0], 4014);
+    assert.deepEqual(
+      (await list()).map((a) => a.id),
+      ["vscode"],
+    );
+    assert.doesNotMatch(JSON.stringify(await list()), /VS Code ·/);
+    const ended = once(agent, "close");
+    agent.send(
+      JSON.stringify([
+        { ...status, windows: [{ ...windows[0], id: "codex" }] },
+      ]),
+    );
+    assert.equal((await ended)[0], 1008);
+  },
+);
+
+test(
+  "agent resolves only the exact VS Code window selected by the viewer",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, login, request, dial } = await fixture(t);
+    const cookie = await login();
+    const id = "vscode-0123456789abcdef";
+    const selected = [];
+    const stop = start({
+      manager: readyManager,
+      url: "ws://" + host,
+      id: "pc",
+      key,
+      log() {},
+      apps: [
+        {
+          id: "vscode",
+          windows: async () => [{ id, label: "VS Code · demo" }],
+        },
+      ],
+      async resolve(app, window) {
+        selected.push([app.id, window]);
+        throw Error("window closed");
+      },
+    });
+    t.after(stop);
+    for (
+      let i = 0;
+      i < 80 && !(await request("/api/devices", cookie)).text.includes(id);
+      i++
+    )
+      await wait(10);
+    const viewer = dial("/mirror/pc/" + id + "/frames", {
+      Cookie: cookie,
+      Origin: origin,
+    });
+    assert.equal((await once(viewer, "close"))[0], 4010);
+    assert.deepEqual(selected, [["vscode", id]]);
+  },
+);
+
+test(
+  "agents keep sharing older apps with a relay that lacks window support",
+  { timeout: 4000 },
+  async (t) => {
+    const relay = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await once(relay, "listening");
+    t.after(() => relay.close());
+    let probes = 0;
+    const ready = once(relay, "connection");
+    const stop = start({
+      manager: readyManager,
+      url: "ws://127.0.0.1:" + relay.address().port,
+      id: "pc",
+      key,
+      log() {},
+      apps: [
+        { id: "codex" },
+        {
+          id: "vscode",
+          windows: async () => {
+            probes++;
+            return [];
+          },
+        },
+      ],
+      resolve: async () => "ok",
+    });
+    t.after(stop);
+    const [ws] = await ready;
+    const [data] = await once(ws, "message");
+    assert.deepEqual(JSON.parse(data), [
+      await readyManager.status({ id: "codex" }),
+    ]);
+    assert.equal(probes, 0);
+  },
+);
+
+test(
+  "a legacy agent reporting a retired app keeps its other apps online",
+  { timeout: 5000 },
+  async (t) => {
+    const { request, login, dial } = await fixture(t);
+    const cookie = await login();
+    const agent = dial("/agent", {
+      Authorization: "Bearer " + key,
+      "X-Mirror-Device": "pc",
+    });
+    await once(agent, "open");
+    const rows = ["codex", "dsh", "opencode", "antigravity"].map((id) => ({
+      id,
+      version: "0.17.0",
+      state: "ready",
+      enabled: true,
+      online: true,
+    }));
+    agent.send(JSON.stringify(rows));
+    let apps;
+    for (let i = 0; i < 50; i++) {
+      apps = JSON.parse((await request("/api/devices", cookie)).text)[0]?.apps;
+      if (apps) break;
+      await wait(10);
+    }
+    assert.deepEqual(
+      apps.map((a) => a.id),
+      ["codex", "dsh"],
+    );
+    const headers = { Cookie: cookie, Origin: origin };
+    for (const id of ["opencode", "antigravity"]) {
+      const [error] = await once(
+        dial("/mirror/pc/" + id + "/frames", headers),
+        "error",
+      );
+      assert.match(error.message, /403/);
+    }
+    const pending = once(agent, "message");
+    const viewer = dial("/mirror/pc/codex/dom", headers);
+    await once(viewer, "open");
+    assert.equal(JSON.parse((await pending)[0]).app, "codex");
+    assert.equal(agent.readyState, WebSocket.OPEN);
   },
 );

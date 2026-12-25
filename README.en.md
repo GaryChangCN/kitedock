@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　|　[Website](https://kitedock.garychang.cn/en.html) · [Tour](https://kitedock.garychang.cn/en.html#tour) · [Changelog](https://kitedock.garychang.cn/en.html#changelog) · [npm](https://www.npmjs.com/package/kitedock) · [AGPL-3.0](LICENSE)
 
-**KiteDock is a self-hosted screen casting tool for coding agents.** Cast Codex, DeepSeek Harness, OpenCode and Antigravity windows from a Mac to a browser. Check progress, type a follow-up or approve a change from a phone or another computer. Tasks keep running on the Mac, so you can pick up where you left off without copying files or installing dependencies on another device.
+**KiteDock is a self-hosted screen casting tool for coding agents.** Cast Codex, DeepSeek Harness and VS Code windows from a Mac to a browser. Check progress, type a follow-up or approve a change from a phone or another computer. Tasks keep running on the Mac, so you can pick up where you left off without copying files or installing dependencies on another device.
 
 [![KiteDock canvas showing the Codex weather card conversation and temperature conversion code in DeepSeek Harness, with both history sidebars open](docs/assets/canvas.png)](https://kitedock.garychang.cn/en.html#tour)
 
@@ -42,7 +42,7 @@ This example uses a LAN. **Trusted networks only.** Default HTTP traffic is unen
 
    In the page that opens, enter the password and the eight-digit code from the terminal. Wait for `Paired`. Pairing is a one-time step.
 
-3. **Start casting in the browser.** After pairing, the macOS service starts automatically and the pairing terminal can close. Select your Mac and an app in My devices, then click Start casting. If local debugging is off in a running Codex or DeepSeek Harness instance, save your work before confirming a restart.
+3. **Start casting in the browser.** After pairing, the macOS service starts automatically and the pairing terminal can close. Select your Mac and an app in My devices, then click Start casting. If local debugging is off in a running Codex, DeepSeek Harness or VS Code instance, save your work before confirming a restart.
 
 4. **Open the URL on your phone.** Sign in with the relay password. Choose the Mac, app and stream under My devices (我的设备). Click Start control (开始控制). Add a second app with **+**, then choose Infinite canvas (无限画布) → Multi-app (多应用).
 
@@ -59,17 +59,16 @@ kitedock device login mirror.example.org
 
 ## Apps and streams
 
-Web management requires an updated relay and CLI. Already paired? Stop the old foreground share first, then run `kitedock service start` once. To use the optional foreground commands below, disable the service with `kitedock service stop`.
+Web management requires an updated relay and CLI. Already paired? Stop the old foreground share first, then run `kitedock service start` once. Choose apps and streams in **My devices**.
 
-| Mac app | Foreground command | Streams |
+| Mac app | Capture | Streams |
 | --- | --- | --- |
-| Codex | `kitedock control codex` | DOM and frames |
-| DeepSeek Harness | `kitedock control dsh` | DOM and frames |
-| OpenCode desktop | `kitedock control opencode` | Single-window frames |
-| Antigravity standalone | `kitedock control antigravity` | Single-window frames |
+| Codex | CDP | DOM and frames |
+| DeepSeek Harness | CDP | DOM and frames |
+| VS Code desktop | CDP | DOM or frames per window |
 
 - **DOM** is good for reading code and selecting text. Switch to **frames** for layout issues, images or animation.
-- OpenCode and Antigravity require macOS 14+, Xcode Command Line Tools, and Screen Recording and Accessibility permissions. Background and terminal processes may need separate authorization. Keep one visible main window per app.
+- VS Code uses local CDP. Casting covers current and future workbench windows. Add projects separately with **+**, then choose **Infinite canvas → Multi-app** to view them side by side. Restarting VS Code affects every window.
 - [Infinite canvas](guides/usage.en.md#multi-app-infinite-canvas) supports pan, zoom and mixing both stream types. By default, only the active tab stays connected. In multi-app mode, the blue outline marks the input target.
 - [Input and clipboard](guides/usage.en.md#input-and-remote-clipboard) support Pinyin, drafts and remote editing. Copy and paste in the app use the Mac clipboard. Previews are fetched on request.
 
@@ -80,11 +79,10 @@ Web management requires an updated relay and CLI. Already paired? Stop the old f
 | Manage the login service | `kitedock service start / status / restart / stop` |
 | Check pairing, ports and windows | `kitedock status` |
 | Rename the Mac | `kitedock device rename "Work Mac"` |
-| Stop foreground shares and disable the service, keeping pairing | `kitedock control stop` |
 | Revoke the device and clear local credentials | `kitedock device logout` |
 | Check for or install an npm stable release | `kitedock update --check` / `kitedock update` |
 
-See [Client management](guides/usage.en.md#client-management) for offline logout, switching servers and legacy commands.
+See [Client management](guides/usage.en.md#client-management) for offline logout, switching servers and service management.
 
 ## Relay deployment
 

@@ -57,3 +57,11 @@ test("README and guide links resolve in both languages", () => {
     }
   }
 });
+
+test("setup and both languages lead users to web management for the active apps", () => {
+  const setup = readFileSync(new URL("../public/setup.js", root), "utf8");
+  for (const page of [zh, en])
+    assert.deepEqual(values(page, "data-app"), ["codex", "dsh", "vscode"]);
+  for (const text of [setup, zh, en])
+    assert.doesNotMatch(text, /opencode|antigravity|kitedock control/i);
+});
