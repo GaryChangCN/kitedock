@@ -10,7 +10,12 @@ cat >"$root/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 case "$1" in
-  pull) [[ $2 == "$IMAGE" ]] ;;
+  pull)
+    if [[ ${PULL_FAIL:-} == true ]]; then
+      echo "private.example: i/o timeout" >&2
+      exit 1
+    fi
+    [[ $2 == "$IMAGE" ]] ;;
   inspect) if [[ $3 == *Config.Image* ]]; then echo old; else cat active; fi ;;
   image) if [[ $5 == old ]]; then echo old; else echo new; fi ;;
   compose)
@@ -52,6 +57,14 @@ for backend in azure ssh; do
   export DEPLOY_TARGET=$backend
   cp "$root/baseline" "$root/.env"
   echo old >"$root/active"
+  if [[ $backend == ssh ]]; then
+    if PULL_FAIL=true bash deploy/send.sh >"$root/result" 2>&1; then exit 1; fi
+    grep -qx KITEDOCK_STAGE_PULL "$root/result"
+    grep -qx 'i/o timeout' "$root/result"
+    if grep -q 'private.example' "$root/result"; then exit 1; fi
+    cmp "$root/baseline" "$root/.env"
+    grep -qx old "$root/active"
+  fi
   if BAD=true bash deploy/send.sh >"$root/result" 2>&1; then exit 1; fi
   grep -q 'Previous relay restored' "$root/result"
   cmp "$root/baseline" "$root/.env"

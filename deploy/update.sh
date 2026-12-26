@@ -51,7 +51,11 @@ old_ref=$(docker inspect -f '{{.Config.Image}}' "$previous")
 healthy 2 || { echo 'Existing relay unhealthy' >&2; exit 1; }
 [[ $(docker image inspect -f '{{.Id}}' "$old_ref") == "$old_id" ]]
 echo KITEDOCK_STAGE_PULL
-docker pull "$image" >/dev/null
+for delay in 3 8 0; do
+  if docker pull "$image" >/dev/null; then break; fi
+  ((delay > 0)) || exit 1
+  sleep "$delay"
+done
 wanted=$(docker image inspect -f '{{.Id}}' "$image")
 # Atomic replacement keeps unrelated settings, including credentials, on this host.
 work=$(mktemp -d ./.deploy.XXXXXXXX)

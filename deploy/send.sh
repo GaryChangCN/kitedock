@@ -30,7 +30,13 @@ case "$DEPLOY_TARGET" in
     ssh -T -F /dev/null -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes \
       -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp/known_hosts" -o ConnectTimeout=15 \
       -p "${SSH_PORT:-22}" "$SSH_USER@$SSH_HOST" 'sh -s' <"$tmp/script" >"$tmp/log" 2>"$tmp/error" || {
-        grep -q '^KITEDOCK_ROLL' "$tmp/log" || { echo 'SSH or remote update failed' >&2; exit 1; }
+        if ! grep -q '^KITEDOCK_ROLL' "$tmp/log"; then
+          # Only emit fixed categories. Docker and SSH errors contain private host data.
+          grep -Ex 'KITEDOCK_STAGE_(BASELINE|PULL|UPDATE)' "$tmp/log" | tail -1 || true
+          grep -Eio 'host key verification failed|permission denied|connection (reset|refused|closed|timed out)|no space left on device|manifest unknown|no such image|too many requests|unauthorized|denied|certificate has expired|i/o timeout|unexpected EOF|TLS handshake timeout|context deadline exceeded|no such host|bad gateway|existing relay unhealthy|deployment busy|syntax error' "$tmp/error" | sort -u || true
+          echo 'SSH or remote update failed' >&2
+          exit 1
+        fi
       }
     ;;
   *) echo "Configure DEPLOY_TARGET in the production environment (azure or ssh)" >&2; exit 1 ;;
