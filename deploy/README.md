@@ -14,7 +14,9 @@ gh run list --workflow deploy.yml --limit 3
 gh run watch RUN_ID --exit-status
 ```
 
-部署 job 与构建 job 分开运行。需要检查 **Deploy relay** 自己的结果。部署不发布 npm。把仓库 Actions 变量 `AUTO_DEPLOY` 设为 `true` 后，推送 `vX.Y.Z` 标签、构建并通过镜像冒烟测试时，Actions 将用该版本和构建摘要触发 main 上的部署。普通 main 推送只构建。删除变量可关闭自动部署。
+部署 job 与构建 job 分开运行。需要检查 **Deploy relay** 自己的结果。推送 `vX.Y.Z` 会发布同版本的中继镜像和 npm 包。只更新网页服务时使用 `web-vX.Y.Z`，保留 CLI 包版本。两种标签共用镜像版本号，发布时请选择尚未使用的新版本。
+
+把仓库 Actions 变量 `AUTO_DEPLOY` 设为 `true` 后，两种标签构建并通过镜像冒烟测试时，Actions 将用该版本和构建摘要触发 main 上的部署。普通 main 推送只构建。删除变量可关闭自动部署。
 
 ## 首次设置
 

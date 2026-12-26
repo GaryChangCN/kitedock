@@ -1,4 +1,8 @@
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   color-scheme: light;
   --accent: #315fdf;
   --ink: #17243c;
@@ -65,6 +69,7 @@
 }
 body {
   margin: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   display: flex;
   height: 100dvh;
   flex-direction: column;
@@ -330,6 +335,10 @@ body:not(.folded) #expand {
 }
 .signin {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  min-height: 100dvh;
+  padding-block: max(16px, var(--safe-top)) max(16px, var(--safe-bottom));
   place-items: center;
   background:
     radial-gradient(ellipse at 50% 12%, var(--halo), transparent 68%),
@@ -337,6 +346,7 @@ body:not(.folded) #expand {
 }
 .signin article {
   box-sizing: border-box;
+  max-width: calc(100% - 32px);
   width: min(calc(100vw - 32px), 392px);
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -376,9 +386,7 @@ body:not(.folded) #expand {
   font-size: 12px;
 }
 .inventory {
-  height: auto;
-  min-height: 100dvh;
-  padding: 24px 0;
+  padding-block: max(24px, var(--safe-top)) max(24px, var(--safe-bottom));
 }
 .inventory article {
   width: min(560px, calc(100vw - 32px));
@@ -920,7 +928,7 @@ body:not(.choosing) #toolbar nav::before {
   z-index: 3;
   left: 50%;
   transform: translateX(-50%);
-  top: 0;
+  top: var(--safe-top);
   padding: 0 11px;
   min-height: 23px;
   gap: 5px;
@@ -995,8 +1003,8 @@ body:not(.live) #expand .rtt,
   max-height: none;
 }
 #routes:modal {
-  max-width: calc(100% - 32px);
-  max-height: calc(100dvh - 32px);
+  max-width: calc(100% - 32px - var(--safe-left) - var(--safe-right));
+  max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
 }
 #routes::backdrop {
@@ -1836,7 +1844,7 @@ body:not(.choosing) .personal {
 }
 #boardTools {
   position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2175,3 +2183,57 @@ body:not(.choosing) .personal {
 .manage-confirm p { color: var(--secondary); margin: 12px 0 22px; }
 .manage-confirm button { display: inline-flex; }
 .manage-confirm button:last-child { margin-left:8px; background:var(--critical); color:var(--panel); }
+
+/* Web app installation */
+body:not(.choosing) .personal #install {
+  display: none;
+}
+#install {
+  margin-left: auto;
+  width: auto;
+  padding: 0 9px;
+  color: var(--strong-blue);
+  background: var(--tint);
+  gap: 5px;
+}
+#install:hover {
+  background: var(--selected);
+}
+#install svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 365px) {
+  #install span {
+    display: none;
+  }
+}
+#installHelp {
+  width: min(390px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 20px 65px -20px #28437566;
+}
+#installHelp::backdrop {
+  background: #10192566;
+}
+#installHelp h2 {
+  margin: 0;
+}
+#installHelp p {
+  margin: 14px 0;
+  line-height: 1.75;
+}
+#installHelp p:first-of-type {
+  color: var(--secondary);
+}
+#installHelp button {
+  margin: 20px 0 0 auto;
+  background: #315de2;
+  color: white;
+  min-height: 38px;
+  padding: 0 18px;
+}

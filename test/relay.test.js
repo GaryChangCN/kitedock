@@ -167,6 +167,66 @@ async function fixture(t, overrides = {}, provider) {
   };
   return { request, begin, login, dial, host, close };
 }
+
+test("the install manifest and icons work without cookies and always launch the console", async (t) => {
+  const { request, login, host } = await fixture(t);
+  const signedIn = await login();
+  for (const cookie of ["", signedIn]) {
+    const page = await request("/", cookie);
+    assert.match(
+      page.headers["content-security-policy"],
+      /manifest-src 'self'/,
+    );
+    assert.match(page.headers["cache-control"], /no-store/);
+    assert.match(page.text, /rel="manifest" href="\/manifest.webmanifest"/);
+    assert.match(
+      page.text,
+      /rel="apple-touch-icon" href="\/apple-touch-icon.png"/,
+    );
+    assert.match(page.text, /src="\/install.js"/);
+    assert.match(page.text, /id="install"/);
+  }
+  assert.equal((await request("/install.js")).status, 200);
+  const response = await request("/manifest.webmanifest");
+  assert.match(
+    response.headers["content-type"],
+    /^application\/manifest\+json/,
+  );
+  assert.match(response.headers["cache-control"], /no-store/);
+  const manifest = JSON.parse(response.text);
+  assert.equal(manifest.name, "KiteDock");
+  assert.equal(manifest.display, "standalone");
+  for (const key of ["id", "start_url", "scope"])
+    assert.equal(manifest[key], "/");
+  assert.deepEqual(
+    manifest.icons.map(({ sizes, purpose = "any" }) => [sizes, purpose]),
+    [
+      ["192x192", "any"],
+      ["512x512", "any"],
+      ["512x512", "maskable"],
+    ],
+  );
+  for (const icon of [
+    ...manifest.icons,
+    { src: "/apple-touch-icon.png", sizes: "180x180" },
+  ]) {
+    assert.match(icon.src, /^\/[\w-]+\.png$/);
+    const res = await fetch("http://" + host + icon.src);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /^image\/png/);
+    const data = Buffer.from(await res.arrayBuffer());
+    assert.equal(data.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.equal(
+      data.readUInt32BE(16) + "x" + data.readUInt32BE(20),
+      icon.sizes,
+    );
+  }
+  assert.equal((await request("/frame.html")).status, 401);
+  const frame = await request("/frame.html", signedIn);
+  assert.doesNotMatch(frame.headers["content-security-policy"], /manifest-src/);
+  assert.doesNotMatch(frame.text, /manifest|install\.js/);
+});
+
 test("browser sessions survive restarts, renew on activity and expire after 30 idle days", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kite-session-"));
   const opts = { KITEDOCK_DB: join(dir, "sessions.sqlite") };

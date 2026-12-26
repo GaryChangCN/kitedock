@@ -4,6 +4,8 @@
   function apply(value) {
     const dark = value === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const color = document.querySelector('meta[name="theme-color"]');
+    if (color) color.content = dark ? "#101623" : "#f5f7fa";
     const button = document.getElementById("theme");
     if (button) {
       button.title = dark ? "切换浅色模式" : "切换深色模式";

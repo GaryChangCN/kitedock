@@ -57,6 +57,12 @@ npm install -g kitedock
 kitedock device login mirror.example.org
 ```
 
+### 安装控制台
+
+通过 HTTPS 打开中继，在登录页或「我的设备」右上角点击「安装应用」，即可将 KiteDock 添加到桌面或主屏幕。iPhone 和 iPad 请在 Safari 中选择「分享」→「添加到主屏幕」。使用局域网 HTTP 地址时，直接在浏览器中使用。
+
+安装后可在独立窗口中投屏，仍需连接中继。控制台不离线缓存投屏画面、会话内容或剪贴板。中继升级后，刷新或重新打开控制台即可加载新版。
+
 ## 应用与通道
 
 网页管理需要同时更新中继和 CLI。旧版已配对设备无需重新登录，先结束前台投屏，再运行一次 `kitedock service start`。在「我的设备」里选择应用和通道。
@@ -113,7 +119,7 @@ kitedock device login mirror.example.org
 | [public](public) / [docs](docs) | 浏览器控制台 / 双语官网 |
 | [test](test) / [deploy](deploy) | 回归测试 / 部署与回滚 |
 
-推送 `main` 构建测试制品和镜像。正式发布使用与包版本匹配的版本标签。[发布记录](https://github.com/GaryChangCN/kitedock/releases) · [待办清单](TODO.md)
+推送 `main` 构建测试制品和镜像。使用 `vX.Y.Z` 同时发布中继与同版本 CLI，使用 `web-vX.Y.Z` 单独发布网页服务。[发布记录](https://github.com/GaryChangCN/kitedock/releases) · [待办清单](TODO.md)
 
 ## 许可证
 

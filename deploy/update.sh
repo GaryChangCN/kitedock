@@ -32,6 +32,11 @@ healthy() {
       }
       check("/", 200, "/auth/login");
       check("/api/devices", 401, "");
+      // Older images must still pass the baseline and rollback checks.
+      if (require("node:fs").existsSync("public/manifest.webmanifest")) {
+        check("/manifest.webmanifest", 200, "standalone");
+        check("/install.js", 200, "beforeinstallprompt");
+      }
     ' </dev/null >/dev/null 2>&1; then return 0; fi
     sleep 2
   done

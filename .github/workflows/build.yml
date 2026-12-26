@@ -2,7 +2,7 @@ name: Test and build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "web-v*"]
   pull_request:
   workflow_dispatch:
 
@@ -49,7 +49,7 @@ jobs:
           if-no-files-found: error
 
   image:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/web-v'))
     needs: check
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
@@ -68,8 +68,11 @@ jobs:
           base="ghcr.io/${REPOSITORY,,}"
           tags="$base:sha-$GITHUB_SHA"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            version=$(node -p 'require("./package.json").version')
-            test "$GITHUB_REF_NAME" = "v$version"
+            [[ $GITHUB_REF_NAME =~ ^(web-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
+            version=${BASH_REMATCH[2]}
+            if [[ $GITHUB_REF_NAME == v* ]]; then
+              test "$version" = "$(node -p 'require("./package.json").version')"
+            fi
             tags="$tags,$base:$version,$base:latest"
           else
             tags="$tags,$base:main"
@@ -100,11 +103,12 @@ jobs:
             -e MICROSOFT_ALLOWED_IDS=aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa "$image"
           trap 'docker logs smoke && docker rm -vf smoke' EXIT
           curl -fsS --retry 8 --retry-all-errors -H 'Host: example.org' http://127.0.0.1:8181/ | grep -q /auth/login
+          curl -fsS -H 'Host: example.org' http://127.0.0.1:8181/manifest.webmanifest | jq -e '.display == "standalone" and .start_url == "/"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' http://127.0.0.1:8181/api/devices)" = 401
 
   deploy-release:
     needs: image
-    if: vars.AUTO_DEPLOY == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: vars.AUTO_DEPLOY == 'true' && github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -114,6 +118,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.image.outputs.digest }}
         run: |
-          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          tag=${GITHUB_REF_NAME#web-}
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
           gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main \
-            -f version="${GITHUB_REF_NAME#v}" -f digest="$DIGEST"
+            -f version="${tag#v}" -f digest="$DIGEST"

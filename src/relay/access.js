@@ -57,14 +57,22 @@ function page(res, pair, signedIn, secure, status = 200, message = "") {
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
   res.end(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="KiteDock">
+    <meta name="theme-color" content="#f5f7fa">
+    ${pair ? "" : '<script defer src="/install.js"></script>'}
     <title>${title} · KiteDock</title><script src="/theme.js"></script>
     <link rel="stylesheet" href="/style.css"></head><body class="signin"><article>
-    <div class="brand"><img src="/favicon.svg" width="30" height="30" alt=""><strong>Kite<span>Dock</span></strong></div>
+    <div class="brand"><img src="/favicon.svg" width="30" height="30" alt=""><strong>Kite<span>Dock</span></strong>
+    ${pair ? "" : '<button id="install" type="button" hidden>安装应用</button>'}</div>
     <h1>${title}</h1>
     <p>${pair ? "输入你刚刚在 Mac 终端获得的 8 位配对码。只确认自己发起的请求。" : "输入中继的访问密码，查看和操作已配对的应用窗口。"}</p>
     ${message ? '<p role="alert">' + message + "</p>" : ""}

@@ -40,7 +40,7 @@ const server = http.createServer((req, res) => {
       "Content-Security-Policy":
         req.url === "/frame.html"
           ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
-          : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' ws://" +
+          : "default-src 'none'; manifest-src 'self'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' ws://" +
             host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "Cross-Origin-Resource-Policy": "same-origin",

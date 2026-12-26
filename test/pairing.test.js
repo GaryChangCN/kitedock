@@ -130,7 +130,15 @@ async function fixture(t, overrides = {}) {
 test("LAN protects HTML, APIs and pairing, rate limits attempts and has no OAuth entry", async (t) => {
   const { request } = await fixture(t);
   const page = await request("/");
-  assert.match(await page.text(), /配对码模式/);
+  const html = await page.text();
+  assert.match(html, /配对码模式/);
+  assert.match(html, /rel="manifest" href="\/manifest.webmanifest"/);
+  assert.match(html, /src="\/install.js"/);
+  assert.match(
+    page.headers.get("content-security-policy"),
+    /manifest-src 'self'/,
+  );
+  assert.equal((await request("/manifest.webmanifest")).status, 200);
   assert.equal(page.headers.has("strict-transport-security"), false);
   for (const path of ["/api/devices", "/api/me", "/app.js", "/index.html"])
     assert.equal((await request(path)).status, 401);

@@ -33,6 +33,11 @@
     "public/*.html",
     "public/*.svg",
     "public/codex.png",
+    "public/icon-192.png",
+    "public/icon-512.png",
+    "public/icon-maskable.png",
+    "public/apple-touch-icon.png",
+    "public/manifest.webmanifest",
     "public/style.css",
     "!**/*.private.*",
     "!**/*.local.*"

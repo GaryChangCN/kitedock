@@ -57,6 +57,12 @@ npm install -g kitedock
 kitedock device login mirror.example.org
 ```
 
+### Install the console
+
+Open your relay over HTTPS and choose **Install app** (安装应用) at the top right of the sign-in or My devices page. On iPhone and iPad, open the relay in Safari and choose **Share → Add to Home Screen**. For an HTTP address on your LAN, use the browser directly.
+
+The installed console opens in its own window and still needs a connection to the relay. It keeps no offline cache of screen frames, session content or clipboard data. After a relay upgrade, reload or reopen the console to get the new version.
+
 ## Apps and streams
 
 Web management requires an updated relay and CLI. Already paired? Stop the old foreground share first, then run `kitedock service start` once. Choose apps and streams in **My devices**.
@@ -113,7 +119,7 @@ Use Node.js 24 and run `npm ci && npm test`. Use `npm run pairing` for a LAN rel
 | [public](public) / [docs](docs) | Browser console / bilingual website |
 | [test](test) / [deploy](deploy) | Regression tests / deployment and rollback |
 
-Pushing `main` builds test artifacts and an image. Releases use a version tag matching the package. [Releases](https://github.com/GaryChangCN/kitedock/releases) · [Roadmap](https://kitedock.garychang.cn/en.html#todo)
+Pushing `main` builds test artifacts and an image. Tag `vX.Y.Z` to release the relay and matching CLI together, or `web-vX.Y.Z` to release only the web service. [Releases](https://github.com/GaryChangCN/kitedock/releases) · [Roadmap](https://kitedock.garychang.cn/en.html#todo)
 
 ## License
 

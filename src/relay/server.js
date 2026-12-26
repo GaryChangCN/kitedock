@@ -10,7 +10,7 @@ import {
   snapshotProtocol,
 } from "./forward.js";
 import { pairingWeb, localPeer } from "./access.js";
-import { assets } from "./assets.js";
+import { assets, publicAssets } from "./assets.js";
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { settings, auth, digest, random } from "./auth.js";
@@ -61,7 +61,7 @@ export function relay(env = process.env, identify, provider) {
       "Content-Security-Policy",
       path === "/frame.html"
         ? "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"
-        : "default-src 'none'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' " +
+        : "default-src 'none'; manifest-src 'self'; script-src 'self'; frame-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' " +
             (secure ? "wss://" : "ws://") +
             config.host +
             "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -89,7 +89,7 @@ export function relay(env = process.env, identify, provider) {
       res.setHeader("Referrer-Policy", "same-origin");
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://login.microsoftonline.com https://login.microsoft.com https://login.live.com",
+        "default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://login.microsoftonline.com https://login.microsoft.com https://login.live.com",
       );
       return res
         .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
@@ -116,10 +116,7 @@ export function relay(env = process.env, identify, provider) {
     if (req.method !== "GET") return res.writeHead(405).end();
     if (path === "/favicon.ico")
       return res.writeHead(302, { Location: "/favicon.svg" }).end();
-    if (
-      !session &&
-      !["/", "/style.css", "/theme.js", "/favicon.svg"].includes(path)
-    )
+    if (!session && path !== "/" && !publicAssets.includes(path.slice(1)))
       return res.writeHead(401).end();
     if (path === "/api/me") {
       return res

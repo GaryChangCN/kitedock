@@ -2,10 +2,17 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>登录 · KiteDock</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KiteDock" />
+    <meta name="theme-color" content="#f5f7fa" />
     <script src="/theme.js"></script>
+    <script defer src="/install.js"></script>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="signin">
@@ -14,6 +21,7 @@
         <img src="/favicon.svg" width="30" height="30" alt="" /><strong
           >Kite<span>Dock</span></strong
         >
+        <button id="install" type="button" hidden>安装应用</button>
       </div>
       <h1>连接你的桌面</h1>
       <p>使用获准的 Microsoft 账号登录，访问已配对电脑上的应用。</p>

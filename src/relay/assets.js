@@ -1,6 +1,19 @@
 import { readFileSync } from "node:fs";
 
+// The browser can fetch install metadata without session cookies.
+export const publicAssets = [
+  "style.css",
+  "theme.js",
+  "favicon.svg",
+  "install.js",
+  "manifest.webmanifest",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable.png",
+  "apple-touch-icon.png",
+];
 const viewer = [
+  ...publicAssets,
   "index.html",
   "app.js",
   "stream.js",
@@ -15,13 +28,10 @@ const viewer = [
   "network.js",
   "apps.js",
   "latency.js",
-  "style.css",
   "frame.html",
   "dom.js",
   "images.js",
   "renderer.js",
-  "theme.js",
-  "favicon.svg",
   "codex.png",
   "dsh.svg",
 ];
@@ -39,6 +49,7 @@ export function assets({ relay = false } = {}) {
           js: "text/javascript",
           svg: "image/svg+xml",
           png: "image/png",
+          webmanifest: "application/manifest+json",
         }[name.split(".").pop()],
       ],
     ]),
