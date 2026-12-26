@@ -1,6 +1,6 @@
 services:
   relay:
-    image: ${KITEDOCK_IMAGE:-ghcr.nju.edu.cn/garychangcn/kitedock:0.18.0@sha256:7e2d4e2011f3c85195826877c15dff9e8e1e2b6f4dc3c4b3104b65b4a2f326b0}
+    image: ${KITEDOCK_IMAGE:-ghcr.nju.edu.cn/garychangcn/kitedock:0.18.1@sha256:948a4d9ade479bf6631fab88d757497a1cb185906271eaaaecc281fb413d6f07}
     restart: unless-stopped
     init: true
     read_only: true
