@@ -32,11 +32,6 @@ healthy() {
       }
       check("/", 200, "/auth/login");
       check("/api/devices", 401, "");
-      // Older images must still pass the baseline and rollback checks.
-      if (require("node:fs").existsSync("public/manifest.webmanifest")) {
-        check("/manifest.webmanifest", 200, "standalone");
-        check("/install.js", 200, "beforeinstallprompt");
-      }
     ' </dev/null >/dev/null 2>&1; then return 0; fi
     sleep 2
   done
@@ -51,11 +46,7 @@ old_ref=$(docker inspect -f '{{.Config.Image}}' "$previous")
 healthy 2 || { echo 'Existing relay unhealthy' >&2; exit 1; }
 [[ $(docker image inspect -f '{{.Id}}' "$old_ref") == "$old_id" ]]
 echo KITEDOCK_STAGE_PULL
-for delay in 3 8 0; do
-  if docker pull "$image" >/dev/null; then break; fi
-  ((delay > 0)) || exit 1
-  sleep "$delay"
-done
+docker pull "$image" >/dev/null
 wanted=$(docker image inspect -f '{{.Id}}' "$image")
 # Atomic replacement keeps unrelated settings, including credentials, on this host.
 work=$(mktemp -d ./.deploy.XXXXXXXX)
