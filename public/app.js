@@ -1,6 +1,8 @@
 import { allowedEdit, shortcut } from "./editing.js";
 import "./activity.js";
-import { bindBoard, boardGrid } from "./board.js";
+import { bindBoard } from "./board.js";
+import { bindLayout } from "./layout.js";
+import { boundedSize, viewportSize } from "./viewport.js";
 import { savedTabs, restoreTabs, tabId, tabStorage } from "./workspace.js";
 import { picker, symbol } from "./picker.js";
 import { latency } from "./latency.js";
@@ -17,7 +19,8 @@ active.node.classList.add("active");
 const input = {};
 const tiles = new Map();
 let multiple = false,
-  resumeMultiple = false;
+  resumeMultiple = false,
+  resumeLayout;
 const saved = (key, fallback) => {
   try {
     return localStorage.getItem(key) ?? fallback;
@@ -90,6 +93,7 @@ async function account(signedIn, key, devices) {
     }
     tabsKey = storage;
     tabs = restoreTabs(storage ? saved(storage, "[]") : "[]", devices);
+    resumeLayout = layout.load(tabs).resume;
     renderTabs();
   }
   profileButton.hidden = !signedIn;
@@ -299,11 +303,15 @@ function launch(next, automatic = false, takeover = false) {
   const tile = tiles.get(tabId(next));
   if (tile?.live && tile.tab.mode === next.mode) return focusTile(tile);
   tabs.set(tabId(next), next);
+  if (!route && resumeLayout === tabId(next) && tabs.size > 1)
+    resumeMultiple = true;
+  resumeLayout = null;
   rememberTabs();
   if (multiple && tile !== active) {
     if (tile) removeTile(tile);
     const added = mountTile(next);
     renderTabs();
+    if (!tile) board.moveTo(layout.center());
     added.ready.then(() => {
       if (
         tiles.get(tabId(next)) === added &&
@@ -366,6 +374,14 @@ function makeTile(node) {
     remoteZoom: 100,
     ready: Promise.resolve(),
   };
+  for (const edge of ["n", "e", "s", "w", "ne", "nw", "se", "sw"]) {
+    const grip = document.createElement("div");
+    grip.className = "grip";
+    grip.setAttribute("aria-hidden", "true");
+    grip.dataset.edge = edge;
+    grip.title = "拖动调整窗口尺寸，按住 Shift 只调整画布";
+    node.append(grip);
+  }
   tile.caption.onclick = (event) => {
     if (tile.live) return focusTile(tile, event.pointerType === "touch");
     if (!tile.socket) joinTiles([tile]);
@@ -389,7 +405,7 @@ function caption(tile, state) {
     name +
     " · " +
     streamName +
-    (tile === active ? "" : tile.live ? " · 点击切换控制" : " · 点击重试");
+    (tile.live ? " · 拖动移动，双击聚焦或还原" : " · 点击重试");
   tile.caption.setAttribute("aria-pressed", tile === active);
 }
 function sizeTile(tile, maxWidth, maxHeight) {
@@ -399,8 +415,8 @@ function sizeTile(tile, maxWidth, maxHeight) {
     actual && !board.enabled
       ? 1
       : Math.min(maxWidth / width, maxHeight / height);
-  const w = multiple ? maxWidth : Math.round(width * scale),
-    h = multiple ? maxHeight : Math.round(height * scale);
+  const w = multiple ? width * scale : Math.round(width * scale),
+    h = multiple ? height * scale : Math.round(height * scale);
   surface.style.width = w + "px";
   surface.style.height = h + "px";
   frame.style.width = width + "px";
@@ -416,19 +432,7 @@ function fit() {
     plane.style.width = plane.style.height = "";
     return sizeTile(active, w, h);
   }
-  const windows = [...tabs.keys()].map((id) => tiles.get(id)).filter(Boolean);
-  const grid = boardGrid(w - 16, h - 84, windows);
-  plane.style.width = grid.width + "px";
-  plane.style.height = grid.height + "px";
-  windows.forEach((tile, i) => {
-    const cell = grid.cells[i];
-    const style = tile.node.style;
-    style.setProperty("--left", cell.x + "px");
-    style.setProperty("--top", cell.y + "px");
-    style.setProperty("--width", cell.width + "px");
-    style.setProperty("--height", cell.height + "px");
-    sizeTile(tile, cell.width, cell.height);
-  });
+  layout.render(w, h);
 }
 function removeTile(tile) {
   tiles.delete(tabId(tile.tab));
@@ -442,6 +446,7 @@ function syncTiles() {
   if (tabs.size < 2) return setMultiple(false);
   for (const [id, tile] of tiles) if (!tabs.has(id)) removeTile(tile);
   fit();
+  layout.cameraChanged();
 }
 function mountTile(tab) {
   const tile = tab === route ? active : makeTile(template.cloneNode(true));
@@ -461,7 +466,9 @@ function mountTile(tab) {
   return tile;
 }
 function setMultiple(value) {
+  if (!value) layout.close(!live);
   multiple = value;
+  $("#arrange").hidden = !value;
   $("#multiple").setAttribute("aria-pressed", value);
   plane.classList.toggle("multiple", value);
   if (value) {
@@ -475,6 +482,7 @@ function setMultiple(value) {
     active.caption.hidden = true;
   }
   if (board.enabled) board.reset();
+  if (value) layout.open();
 }
 $("#multiple").onclick = () => {
   switching?.abort();
@@ -575,7 +583,24 @@ function focusTile(tile, touch = false) {
   if (!touch) restore();
 }
 
-new ResizeObserver(fit).observe(view);
+function availableSize() {
+  const padding = 2 * parseFloat(getComputedStyle(view).padding);
+  if (view.clientWidth && view.clientHeight)
+    return boundedSize(view.clientWidth - padding, view.clientHeight - padding);
+}
+let adaptTimer;
+function adaptWindows() {
+  clearTimeout(adaptTimer);
+  adaptTimer = setTimeout(() => {
+    if (document.hidden || !live || pausedAt || awaiting) return;
+    if (multiple) for (const tile of tiles.values()) tile.adapt?.();
+    else active.adapt?.();
+  }, 200);
+}
+new ResizeObserver(() => {
+  fit();
+  adaptWindows();
+}).observe(view);
 function setFolded(folded) {
   document.body.classList.toggle("folded", folded);
   for (const id of ["#expand", "#collapse"])
@@ -611,7 +636,19 @@ function labelZoom() {
     "aria-label",
     "远端缩放 " + active.remoteZoom + "%，点击还原",
   );
-  const locked = !active.canZoom || !live || !!active.pendingZoom || !!awaiting;
+  const busy =
+    !live || !!active.pendingZoom || !!active.pendingSize || !!awaiting;
+  const locked = !active.canZoom || busy;
+  $("#windowSize").disabled = $("#applySize").disabled =
+    !active.canResize || busy;
+  const size = active.appliedSize;
+  $("#dimensions").textContent = size ? size.width + " × " + size.height : "";
+  $("#sizeNote").textContent =
+    live && !active.canResize
+      ? "调整窗口尺寸需升级桌面客户端"
+      : active.pendingSize
+        ? "正在调整窗口…"
+        : active.sizeError || "";
   $("#smaller").disabled = locked || active.remoteZoom === steps[0];
   $("#larger").disabled = locked || active.remoteZoom === steps.at(-1);
   $("#normal").disabled = locked || active.remoteZoom === 100;
@@ -632,10 +669,62 @@ tools.addEventListener("beforetoggle", (e) => {
   const open = e.newState === "open";
   $("#zoom").setAttribute("aria-expanded", open);
   if (open) {
+    showSize();
     labelZoom();
     placeTools();
   }
 });
+const sizeMenu = $("#windowSize"),
+  widthField = $("#windowWidth"),
+  heightField = $("#windowHeight");
+function showSize() {
+  const size = active.appliedSize;
+  sizeMenu.value =
+    active.viewport === "auto"
+      ? "auto"
+      : size
+        ? size.width + "x" + size.height
+        : "native";
+  if (!sizeMenu.value) sizeMenu.value = "custom";
+  $("#customSize").hidden = sizeMenu.value !== "custom";
+  widthField.value =
+    size?.width ?? Math.round((active.width * active.remoteZoom) / 100);
+  heightField.value =
+    size?.height ?? Math.round((active.height * active.remoteZoom) / 100);
+}
+function changeWindow(value) {
+  if (!live || document.hidden || pausedAt || awaiting) return;
+  active.sizeError = "";
+  active.setViewport?.(value);
+  labelZoom();
+}
+sizeMenu.onchange = () => {
+  const value = sizeMenu.value;
+  $("#customSize").hidden = value !== "custom";
+  if (value === "custom") return widthField.select();
+  if (value === "native" || value === "auto")
+    return changeWindow(value === "auto" ? value : null);
+  const [width, height] = value.split("x").map(Number);
+  changeWindow({ width, height });
+};
+$("#applySize").onclick = () => {
+  const size = viewportSize({
+    width: widthField.valueAsNumber,
+    height: heightField.valueAsNumber,
+  });
+  if (!size) {
+    $("#sizeNote").textContent =
+      "最小 320 × 240，每边最多 3840，面积不超过 3840 × 2160。";
+    return;
+  }
+  changeWindow(size);
+};
+$("#customSize").onkeydown = (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("#applySize").click();
+  }
+};
 window.addEventListener("resize", () => {
   if (tools.matches(":popover-open")) placeTools();
 });
@@ -722,6 +811,7 @@ function suspend() {
   tools.hidePopover();
   clipPanel.hidePopover();
   board.cancel();
+  layout.cancel();
   active.mirror?.resetPointer();
   refocus = document.activeElement === keys;
   resetEdits();
@@ -841,6 +931,7 @@ function startTile(tile, recovering, attempt = 0) {
     viewerId,
     recovering,
     storageKey: tabsKey,
+    availableSize,
     zoomTimeout() {
       if (tile !== active) return;
       labelZoom();
@@ -874,6 +965,20 @@ function startTile(tile, recovering, attempt = 0) {
       else caption(tile, "实时");
     },
     update(packet) {
+      if (packet?.type === "viewport") {
+        tile.sizeError = packet.failed
+          ? "尺寸调整失败，请尝试较小尺寸或还原应用缩放。"
+          : "";
+        if (tile === active) {
+          if (packet.failed && !tools.matches(":popover-open"))
+            feedback(tile.sizeError);
+          // Opening a mobile keyboard can trigger an automatic resize while
+          // the user is still typing a custom value.
+          if (!$("#customSize").contains(document.activeElement)) showSize();
+          labelZoom();
+        }
+        return;
+      }
       if (packet?.type === "quality" && firstQuality) {
         firstQuality = false;
         if (packet.quality === "balanced" && qualityPreference !== "balanced")
@@ -899,6 +1004,7 @@ function startTile(tile, recovering, attempt = 0) {
       if (awaiting && packet.resumed === awaiting) {
         clearTimeout(deadline);
         awaiting = 0;
+        adaptWindows();
         document.body.classList.remove("syncing");
         $("#state").textContent = "实时";
         meter.start(tile.socket);
@@ -1003,10 +1109,20 @@ const board = bindBoard(
   },
   (toggled) => {
     if (!board.enabled && multiple) setMultiple(false);
+    if (!toggled && multiple) layout.cameraChanged();
     if (toggled) fit();
     positionKeys();
   },
+  () => layout.center(),
 );
+const layout = bindLayout(plane, board, {
+  windows: () => [...tabs.keys()].map((id) => tiles.get(id)).filter(Boolean),
+  active: () => active,
+  key: () => tabsKey,
+  fit,
+  focus: focusTile,
+  sizeTile,
+});
 const clipPanel = $("#clipPanel"),
   draft = $("#draft");
 const editButtons = [...clipPanel.querySelectorAll("[data-edit]")];

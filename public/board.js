@@ -9,7 +9,7 @@ export function magnify(state, from, to, ratio) {
   };
 }
 
-export function bindBoard(view, surface, cancelTouch, changed) {
+export function bindBoard(view, surface, cancelTouch, changed, center) {
   const $ = (id) => document.getElementById(id);
   const home = { x: 0, y: 0, scale: 1 };
   const pointers = new Map();
@@ -51,7 +51,7 @@ export function bindBoard(view, surface, cancelTouch, changed) {
   $("board").onclick = () => toggle(!enabled);
   $("boardExit").onclick = () => toggle(false);
   $("hand").onclick = () => setHand(!hand);
-  $("boardFit").onclick = () => draw(home);
+  $("boardFit").onclick = () => draw(center?.() ?? home);
   $("boardIn").onclick = () => draw(magnify(state, home, home, 1.25));
   $("boardOut").onclick = () => draw(magnify(state, home, home, 0.8));
 
@@ -72,7 +72,7 @@ export function bindBoard(view, surface, cancelTouch, changed) {
     };
   }
   function background(e) {
-    return !e.target.closest(".surface, .caption");
+    return !e.target.closest(".surface, .caption, .grip");
   }
   function consume(e) {
     e.preventDefault();
@@ -82,6 +82,8 @@ export function bindBoard(view, surface, cancelTouch, changed) {
     "pointerdown",
     (e) => {
       if (!enabled) return;
+      if (!hand && e.button === 0 && e.target.closest(".caption, .grip"))
+        return;
       const touch = e.pointerType === "touch";
       if (
         !touch &&
@@ -144,6 +146,10 @@ export function bindBoard(view, surface, cancelTouch, changed) {
     get enabled() {
       return enabled;
     },
+    get camera() {
+      return state;
+    },
+    moveTo: (camera) => draw(camera || home),
     cancel,
     open: () => toggle(true),
     reset: () => draw(home, true),

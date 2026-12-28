@@ -471,6 +471,8 @@ test(
     const app = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await once(app, "listening");
     const methods = [];
+    const overrides = [];
+    const clicks = [];
     const touchChecks = [];
     const picture = Buffer.from("RIFF....WEBPsample");
     const jobs = [
@@ -485,6 +487,14 @@ test(
       ws.on("message", (raw) => {
         const { id, method, params } = JSON.parse(raw);
         methods.push(method);
+        if (method === "Emulation.setDeviceMetricsOverride") {
+          overrides.push(params);
+          if (params.width === 777) {
+            ws.send(JSON.stringify({ id, error: { message: "Rejected" } }));
+            return;
+          }
+        }
+        if (method === "Input.dispatchMouseEvent") clicks.push(params);
         if (params.functionDeclaration?.includes("this.confirmTouch"))
           touchChecks.push(params.arguments[0].value);
         if (params.functionDeclaration?.includes("takeImage")) {
@@ -637,6 +647,7 @@ test(
     await ended;
     assert.equal(info[0].quality, "balanced");
     assert.equal(info[1].seq, 1);
+    assert.equal(info[1].canResize, true);
     v2.send(JSON.stringify({ type: "ack", seq: 1 }));
     v2.send(JSON.stringify({ type: "zoom", percent: 0 }));
     v2.send(JSON.stringify({ type: "zoom", percent: 125 }));
@@ -649,6 +660,50 @@ test(
       methods.filter((m) => m === "Emulation.setDeviceMetricsOverride").length,
       1,
     );
+    const resize = (size) =>
+      v2.send(JSON.stringify({ type: "viewport", size }));
+    const reply = async () => JSON.parse((await once(v2, "message"))[0]);
+    resize({ width: 3840, height: 3840 });
+    resize({ width: true, height: 500 });
+    const size = { width: 430, height: 900 };
+    resize({ ...size, mobile: true, scale: 99 });
+    assert.deepEqual(await reply(), { type: "viewport", size, failed: false });
+    assert.equal(overrides.length, 2);
+    assert.deepEqual(overrides.at(-1), {
+      width: 344,
+      height: 720,
+      scale: 1,
+      mobile: false,
+      deviceScaleFactor: 1,
+    });
+    v2.send(JSON.stringify({ type: "zoom", percent: 100 }));
+    assert.equal((await reply()).percent, 100);
+    assert.equal(overrides.at(-1).width, 430);
+    resize({ width: 777, height: 500 });
+    assert.deepEqual(await reply(), { type: "viewport", size, failed: true });
+    v2.send(
+      JSON.stringify({
+        type: "mousePressed",
+        x: 0.5,
+        y: 0.75,
+        modifiers: 0,
+        buttons: 1,
+        button: "left",
+        clickCount: 1,
+      }),
+    );
+    resize(null);
+    assert.deepEqual(await reply(), {
+      type: "viewport",
+      size: null,
+      failed: false,
+    });
+    assert.equal(clicks.at(-1).x, 215);
+    assert.equal(clicks.at(-1).y, 675);
+    assert.ok(methods.includes("Emulation.clearDeviceMetricsOverride"));
+    methods.length = 0;
+    resize(size);
+    assert.equal((await reply()).failed, false);
     v2.send(JSON.stringify({ type: "quality", quality: "fast" }));
     assert.equal(JSON.parse((await once(v2, "message"))[0]).quality, "fast");
     const done = once(v2, "close");

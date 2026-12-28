@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openStream, stopStream } from "../public/stream.js";
 
-function fixture(t) {
+function fixture(t, availableSize) {
   const frames = [];
   const originals = new Map();
   function override(key, value) {
@@ -36,9 +36,9 @@ function fixture(t) {
           data: JSON.stringify({ type: "zoom", percent, failed }),
         });
       }
-      frame(seq, width, canZoom = true) {
+      frame(seq, width, canZoom = true, canResize = false) {
         this.onmessage({
-          data: JSON.stringify({ width, height: 480, seq, canZoom }),
+          data: JSON.stringify({ width, height: 480, seq, canZoom, canResize }),
         });
         this.onmessage({ data: new ArrayBuffer(1) });
       }
@@ -71,6 +71,7 @@ function fixture(t) {
     const noop = () => {};
     openStream(tile, {
       viewerId: "page",
+      availableSize,
       storageKey,
       recovering,
       progress: noop,
@@ -98,8 +99,8 @@ function fixture(t) {
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   });
-  async function draw(tile, seq = 1, canZoom = true) {
-    tile.socket.frame(seq, 800, canZoom);
+  async function draw(tile, seq = 1, canZoom = true, canResize = false) {
+    tile.socket.frame(seq, 800, canZoom, canResize);
     frames.at(-1)(bitmap());
     await Promise.resolve();
   }
@@ -231,4 +232,60 @@ test("invalid or unavailable storage and streams without zoom never trigger rest
   blocked.setZoom(125);
   blocked.socket.reply(125);
   assert.equal(blocked.remoteZoom, 125);
+});
+
+test("viewport changes wait for zoom, coalesce rotation, and persist only confirmed preferences", async (t) => {
+  let available = { width: 430, height: 900 };
+  const { open, draw, values } = fixture(t, () => available);
+  const key = "mirror.tabs.user.test.viewport.mac/codex";
+  values.set(key, JSON.stringify("auto"));
+  values.set("mirror.tabs.user.test.zoom.mac/codex", "125");
+  const tile = open("codex");
+  await draw(tile, 1, true, true);
+  const socket = tile.socket;
+  const reply = (size, failed = false) =>
+    socket.onmessage({
+      data: JSON.stringify({ type: "viewport", size, failed }),
+    });
+  const requests = () => socket.sent.filter((m) => m.type === "viewport");
+  assert.equal(requests().length, 0);
+  socket.reply(125);
+  assert.deepEqual(requests(), [{ type: "viewport", size: available }]);
+  available = { width: 780, height: 430 };
+  tile.adapt();
+  available = { width: 900, height: 430 };
+  tile.adapt();
+  assert.equal(requests().length, 1);
+  reply(requests()[0].size);
+  assert.deepEqual(requests()[1].size, available);
+  reply(available);
+  tile.adapt();
+  assert.equal(requests().length, 2);
+  assert.equal(values.get(key), JSON.stringify("auto"));
+  tile.setViewport({ width: 1280, height: 720 });
+  reply(available, true);
+  assert.equal(tile.viewport, "auto");
+  tile.setViewport({ width: 1280, height: 720 });
+  reply({ width: 1280, height: 720 });
+  assert.deepEqual(JSON.parse(values.get(key)), tile.appliedSize);
+  const other = open("codex", false, "other");
+  await draw(other, 1, true, true);
+  assert.deepEqual(other.socket.sent, [{ type: "ack", seq: 1 }]);
+  tile.setViewport(null);
+  reply(null);
+  assert.equal(values.has(key), false);
+  assert.equal(tile.appliedSize, null);
+  assert.equal(tile.remoteZoom, 125);
+});
+
+test("legacy clients ignore remembered sizes, including manual requests", async (t) => {
+  const { open, draw, values } = fixture(t);
+  values.set(
+    "mirror.tabs.user.test.viewport.mac/dsh",
+    JSON.stringify({ width: 800, height: 600 }),
+  );
+  const tile = open("dsh");
+  await draw(tile);
+  tile.setViewport({ width: 1200, height: 800 });
+  assert.deepEqual(tile.socket.sent, [{ type: "ack", seq: 1 }]);
 });

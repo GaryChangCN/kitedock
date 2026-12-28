@@ -18,6 +18,8 @@ const viewer = [
   "app.js",
   "stream.js",
   "board.js",
+  "viewport.js",
+  "layout.js",
   "workspace.js",
   "activity.js",
   "keyboard.js",

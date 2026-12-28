@@ -87,7 +87,9 @@ export function frameQueue(client, modern, onSize, canZoom = true) {
           height,
           premultiplied,
           ...(!canZoom && { canZoom: false }),
-          ...(modern ? { seq: id, reuse, canClipboard: true } : {}),
+          ...(modern
+            ? { seq: id, reuse, canClipboard: true, canResize: true }
+            : {}),
         }),
       );
     flying.set(id, { at: Date.now(), size: payload.length });

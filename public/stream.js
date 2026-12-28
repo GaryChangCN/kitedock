@@ -2,6 +2,7 @@ import { mirrorDOM } from "./dom.js";
 import { domDecoder } from "./images.js";
 import { renderer, restoreFrame } from "./renderer.js";
 import { tabId } from "./workspace.js";
+import { sameSize, viewportSize } from "./viewport.js";
 
 export const zoomSteps = [67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
 
@@ -10,6 +11,8 @@ export function stopStream(tile) {
   clearTimeout(tile.pendingZoom?.timer);
   tile.pendingZoom = null;
   tile.setZoom = null;
+  clearTimeout(tile.pendingSize?.timer);
+  tile.pendingSize = tile.setViewport = tile.adapt = null;
   tile.socket?.close();
   tile.socket = null;
   tile.live = false;
@@ -28,6 +31,7 @@ export function openStream(
     recovering,
     storageKey,
     zoomTimeout,
+    availableSize,
     cached,
     saveStyle,
     progress,
@@ -44,12 +48,18 @@ export function openStream(
   // Keep the account and device/app identity of this connection, even when
   // the user focuses another canvas tile. Both channels share a preference.
   const zoomKey = storageKey && storageKey + ".zoom." + target;
+  const sizeKey = storageKey && storageKey + ".viewport." + target;
+  let queuedSize;
   Object.assign(tile, {
     canPause: false,
     canClipboard: false,
     canEdit: false,
     editor: null,
     canZoom: false,
+    canResize: false,
+    sizeError: "",
+    viewport: null,
+    appliedSize: null,
     editorFocused: false,
     canConfirmTouch: false,
     remoteZoom: 100,
@@ -79,6 +89,13 @@ export function openStream(
         const percent = zoomSteps.find((step) => String(step) === stored);
         if (percent && percent !== 100) requestZoom(percent, true);
       }
+      if (tile.canResize && sizeKey) {
+        let value;
+        try {
+          value = JSON.parse(localStorage.getItem(sizeKey));
+        } catch {}
+        if (value === "auto" || viewportSize(value)) requestSize(value, true);
+      }
       ready();
     }
     update(packet);
@@ -104,6 +121,7 @@ export function openStream(
       ws.readyState !== 1 ||
       !tile.live ||
       !tile.canZoom ||
+      tile.pendingSize ||
       tile.pendingZoom ||
       !zoomSteps.includes(percent) ||
       percent === tile.remoteZoom
@@ -113,11 +131,56 @@ export function openStream(
     const timer = setTimeout(() => {
       if (tile.socket !== ws) return;
       tile.pendingZoom = null;
+      flushSize();
       zoomTimeout?.();
     }, 3500);
     tile.pendingZoom = { timer, percent, restoring };
   }
   tile.setZoom = requestZoom;
+  function requestSize(value, restoring = false) {
+    if (
+      ws !== tile.socket ||
+      ws.readyState !== 1 ||
+      !tile.live ||
+      !tile.canResize
+    )
+      return;
+    const size =
+      value === null
+        ? null
+        : viewportSize(value === "auto" ? availableSize?.(tile) : value);
+    if (size === undefined) return;
+    queuedSize = { size, value: value === "auto" ? value : size, restoring };
+    flushSize();
+  }
+  function flushSize() {
+    if (
+      !queuedSize ||
+      ws !== tile.socket ||
+      ws.readyState !== 1 ||
+      tile.pendingZoom ||
+      tile.pendingSize
+    )
+      return;
+    const pending = queuedSize;
+    queuedSize = null;
+    ws.send(JSON.stringify({ type: "viewport", size: pending.size }));
+    pending.timer = setTimeout(() => {
+      if (ws !== tile.socket) return;
+      tile.pendingSize = null;
+      queuedSize = null;
+      update({ type: "viewport", failed: true });
+    }, 4500);
+    tile.pendingSize = pending;
+  }
+  tile.setViewport = requestSize;
+  tile.adapt = () => {
+    const last = queuedSize || tile.pendingSize;
+    if ((last ? last.value : tile.viewport) !== "auto") return;
+    const size = availableSize?.(tile);
+    if (size && !sameSize(last?.size ?? tile.appliedSize, size))
+      requestSize("auto", true);
+  };
   progress("正在连接中继服务器…", "中继连接超时，请检查网络后重试。");
   ws.onopen = () => {
     if (ws !== tile.socket) return;
@@ -218,6 +281,7 @@ export function openStream(
             tile.canClipboard = packet.canClipboard === true;
             tile.canEdit = packet.canEdit === true;
             tile.canZoom = packet.canZoom === true;
+            tile.canResize = packet.canResize === true;
             tile.mirror = mirrorDOM(frame);
             tile.canConfirmTouch = packet.canConfirmTouch === true;
             ws.send('{"type":"images","version":1,"previews":1}');
@@ -235,11 +299,35 @@ export function openStream(
         return;
       }
       if (packet.type === "quality") tile.quality = packet.quality;
+      if (packet.type === "viewport") {
+        const pending = tile.pendingSize;
+        if (
+          !pending ||
+          (!packet.failed && !sameSize(packet.size, pending.size))
+        )
+          return;
+        clearTimeout(pending.timer);
+        tile.pendingSize = null;
+        if (!packet.failed) {
+          tile.viewport = pending.value;
+          tile.appliedSize = pending.size;
+          if (sizeKey && !pending.restoring) {
+            try {
+              if (pending.value === null) localStorage.removeItem(sizeKey);
+              else localStorage.setItem(sizeKey, JSON.stringify(pending.value));
+            } catch {}
+          }
+        }
+        flushSize();
+        update(packet);
+        return;
+      }
       if (packet.type === "zoom" && zoomSteps.includes(packet.percent)) {
         const pending = tile.pendingZoom;
         clearTimeout(pending?.timer);
         tile.pendingZoom = null;
         tile.remoteZoom = packet.percent;
+        flushSize();
         // An automatic restore must not overwrite a newer manual preference.
         if (
           zoomKey &&
@@ -258,6 +346,7 @@ export function openStream(
       if (packet.width && packet.height) {
         meta = packet;
         tile.canZoom = !!meta.seq && meta.canZoom !== false;
+        tile.canResize = meta.canResize === true;
         tile.canClipboard = meta.canClipboard === true;
       }
       update(packet);

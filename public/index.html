@@ -214,6 +214,24 @@
       <small id="localStatus" role="status"></small>
     </div>
     <div id="tools" popover="auto" role="group" aria-label="缩放与刷新">
+      <label for="windowSize" class="tool-caption"
+        >窗口尺寸 <span id="dimensions" aria-hidden="true"></span></label
+      >
+      <select id="windowSize">
+        <option value="native">原始窗口</option>
+        <option value="auto">适应当前设备</option>
+        <option value="1280x720">1280 × 720</option>
+        <option value="1440x900">1440 × 900</option>
+        <option value="1920x1080">1920 × 1080</option>
+        <option value="custom">自定义尺寸</option>
+      </select>
+      <div id="customSize" hidden>
+        <input id="windowWidth" type="number" min="320" max="3840" inputmode="numeric" aria-label="窗口宽度" />
+        ×
+        <input id="windowHeight" type="number" min="240" max="3840" inputmode="numeric" aria-label="窗口高度" />
+        <button id="applySize">应用</button>
+      </div>
+      <small id="sizeNote" role="status"></small>
       <div class="tool-caption">远端应用缩放</div>
       <div id="remoteZoom">
         <button id="smaller" aria-label="缩小远端应用" title="缩小 ⌘−">
@@ -400,6 +418,14 @@
           title="同时连接并展示多个标签，点击窗口切换控制"
         >
           多应用
+        </button>
+        <button id="arrange" hidden title="自动排列所有窗口并居中" aria-label="自动排列">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg><span>自动排列</span>
         </button>
         <button id="boardOut" aria-label="缩小画布">−</button>
         <button id="boardFit" aria-label="适配并居中" title="适配并居中">

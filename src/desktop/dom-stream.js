@@ -1179,7 +1179,11 @@ export function domStream(cdp, client, onSize, modern = false) {
           if (packet.root) {
             packet.canPause = true;
             if (modern)
-              packet.canEdit = packet.canZoom = packet.canClipboard = true;
+              packet.canResize =
+                packet.canEdit =
+                packet.canZoom =
+                packet.canClipboard =
+                  true;
           }
           if (serial) packet.resumed = serial;
           if (paused) pendingPatch = packet;

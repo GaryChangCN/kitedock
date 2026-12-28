@@ -3,6 +3,10 @@ import { frameQueue } from "./frames.js";
 import { WebSocket } from "ws";
 import { input } from "./bridge.js";
 import { domStream } from "./dom-stream.js";
+import {
+  metrics as deviceMetrics,
+  viewportSize,
+} from "../../public/viewport.js";
 
 const sessions = new Map();
 const pending = new Map();
@@ -55,35 +59,46 @@ export async function connect(
     cdp.send(JSON.stringify({ id: ++id, method, params }));
     return id;
   };
-  // Restrict zoom to this CDP target and the lifetime of this connection.
-  // Chromium divides input coordinates by the emulation scale, so input
-  // must still be expressed in the original window's coordinate space.
+  // One CDP override per target. Keep the native bounds until BOTH
+  // preferences have been reset, including across changes of aspect ratio.
   let zoom = 100,
+    viewport = null,
+    inputSize,
     original,
     changing,
     touch;
-  function setZoom(percent) {
+  function reply(type, failed) {
+    if (client.readyState === 1)
+      client.send(
+        JSON.stringify(
+          type === "zoom"
+            ? { type, percent: zoom, failed }
+            : { type, size: viewport, failed },
+        ),
+      );
+  }
+  function setMetrics(type, percent, size) {
     if (
       !modern ||
-      changing ||
       !width ||
       !height ||
       ![67, 75, 80, 90, 100, 110, 125, 150, 175, 200].includes(percent)
     )
       return;
     const base = original ?? { width, height };
-    const scale = percent / 100;
+    const params = deviceMetrics(base, size, percent);
+    if (
+      changing ||
+      (size &&
+        (params.width * params.height > 3840 * 2160 ||
+          Math.max(params.width, params.height) > 4096))
+    )
+      return reply(type, true);
     const id =
-      percent === 100
+      percent === 100 && !size
         ? call("Emulation.clearDeviceMetricsOverride")
-        : call("Emulation.setDeviceMetricsOverride", {
-            mobile: false,
-            deviceScaleFactor: 0,
-            scale,
-            width: Math.round(base.width / scale),
-            height: Math.round(base.height / scale),
-          });
-    if (id) changing = { id, percent, base };
+        : call("Emulation.setDeviceMetricsOverride", params);
+    if (id) changing = { id, type, percent, base, size, params };
   }
   cdp.on("message", (raw) => {
     if (!changing && !touch) return;
@@ -98,15 +113,14 @@ export async function connect(
     if (!changing || id !== changing.id) return;
     if (!error) {
       zoom = changing.percent;
-      original = zoom === 100 ? null : changing.base;
+      viewport = changing.size;
+      original = zoom === 100 && !viewport ? null : changing.base;
+      inputSize = viewport ? changing.params : original;
       lastInput = Date.now();
       capture?.interact();
     }
+    reply(changing.type, !!error);
     changing = null;
-    if (client.readyState === 1)
-      client.send(
-        JSON.stringify({ type: "zoom", percent: zoom, failed: !!error }),
-      );
   });
   // WebP keeps transparent Electron surfaces intact. Leave a lossless
   // option for text-heavy layouts and fall back on older Chromium builds.
@@ -254,15 +268,20 @@ export async function connect(
     }
     if (m?.type === "clipboard" && width && height) return preview(m.id);
     if (m?.type === "ack") return video?.ack(m.seq);
-    if (m?.type === "zoom") return setZoom(m.percent);
+    if (m?.type === "zoom") return setMetrics("zoom", m.percent, viewport);
+    if (m?.type === "viewport") {
+      const size = m.size === null ? null : viewportSize(m.size);
+      if (size !== undefined) setMetrics("viewport", zoom, size);
+      return;
+    }
     const command = input(
       m,
-      original?.width ?? width,
-      original?.height ?? height,
+      inputSize?.width ?? width,
+      inputSize?.height ?? height,
     );
     if (command) {
       if (m.type !== "mouseMoved" && m.type !== "leave") capture?.cancelEdit();
-      if (original && m.type === "mouseWheel") {
+      if (original && !viewport && m.type === "mouseWheel") {
         command[1].deltaX *= zoom / 100;
         command[1].deltaY *= zoom / 100;
       }

@@ -41,11 +41,21 @@ Pick a project by name, or by window number when the name is unavailable. Each w
 
 On an HTTP LAN, the browser may block writing to the local clipboard. Select the preview and copy manually, or insert it into the input draft.
 
+### Window size and app zoom
+
+Open the magnifier menu and choose the native size, fit to this device, a preset, or custom dimensions. Fit follows the available viewport when you resize the PWA or rotate a phone. Enter dimensions in CSS pixels. The minimum is 320 × 240, with a maximum of 3840 per side and 3840 × 2160 pixels total. Zooming out can exceed the rendering limit. Reset app zoom if needed.
+
+CDP changes the layout inside the app. You may see the content reflow on the Mac while its native window bounds stay unchanged. Apps may enforce their own minimum width. App zoom controls content size. Local display controls how the stream fits in the browser. DOM and frame streams share preferences per account, device and app window. Disconnecting clears the CDP override. Reconnecting restores your preferences. Older CLIs support local scaling only for canvas resizing.
+
 ### Multi-app infinite canvas
 
 Click the four-way arrow for a single window. Enable Move to drag the canvas and zoom with the wheel. Disable it to interact with the app. You can also middle-drag, hold Ctrl or Command while scrolling, or pan and pinch with two fingers. Click the percentage to fit and center. Click × to exit. Canvas zoom is local.
 
-With two or more tabs, choose Multi-app to display DOM and frame streams together. Version 0.16.0 and later preserve each window’s aspect ratio. The first click on an inactive window selects it. The blue outline marks the only window receiving input. Tabs can also select a window. Extra connections use more bandwidth and processing power. Exiting multi-app mode keeps only the active connection. Reloading starts in single-app mode.
+With two or more tabs, choose Multi-app to display DOM and frame streams together. Version 0.16.0 and later preserve each window’s aspect ratio. The first click on an inactive window selects it. The blue outline marks the only window receiving input. Tabs can also select a window. Extra connections use more bandwidth and processing power. Exiting multi-app mode keeps only the active connection.
+
+- Drag a title bar to move a window. Hold Alt or Option to bypass edge snapping. Double-click the title bar to focus and again to return.
+- Drag an edge or corner to resize. Releasing applies the new virtual dimensions. Hold Shift to scale locally and preserve proportions. Auto arrange restores the grid and keeps the virtual sizes.
+- The browser remembers window positions, sizes, pan and zoom per account. After a reload, select the last active tab to resume a multi-app session. Leaving multi-app mode keeps your layout for the next time you enable it.
 
 The device list refreshes every 5 seconds while visible. The service probes apps every 15 seconds. Use **+** to add a tab or click the stream name to change modes. Each tab represents one app on one Mac. By default only the active tab connects. Tab order, device IDs, app names and modes are stored per account in localStorage. Click a saved tab to reconnect. Disconnect keeps the tab, while × removes it. Only one viewer controls an app at a time. Explicit takeover disconnects the previous viewer.
 
